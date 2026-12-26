@@ -54,6 +54,34 @@ export const BOSSES = {
   dragon: { name: 'El Dragón', d: 'Tiene un 30 % más de vida, y la racha se enfría antes.', win: 'El Dragón te ha achicharrado', life: 1.3 },
 };
 
+// Rivales que salen de una foto al borrarla. No acaban la partida: si pierdes, escapan.
+const FIERA = 'No espera: la racha se enfría antes.', COSA = 'Está hechizada: para la mitad de tus 2 primeros golpes.';
+const MAQUINA = 'Es de hierro: para un 20 % de cada golpe.';
+export const BEASTS = {
+  persona: { name: 'Duelista', d: 'Con racha menor de 3, para la mitad de tus golpes.' },
+  perro: { name: 'Sabueso', d: FIERA }, gato: { name: 'Gato Brujo', d: FIERA }, ave: { name: 'Ave Fiera', d: FIERA },
+  caballo: { name: 'Corcel', d: FIERA }, vaca: { name: 'Gran Astada', d: FIERA }, oveja: { name: 'Oveja Negra', d: FIERA },
+  planta: { name: 'Planta Viva', d: 'Rebrota: cada 2 cartas recupera un 6 % de vida.' },
+  botella: { name: 'Pócima', d: COSA }, silla: { name: 'Silla Hechizada', d: COSA }, tele: { name: 'Espejo Mágico', d: COSA },
+  coche: { name: 'Carro de Hierro', d: MAQUINA }, autobus: { name: 'Gran Carreta', d: MAQUINA }, tren: { name: 'Sierpe de Hierro', d: MAQUINA },
+  moto: { name: 'Corcel de Hierro', d: MAQUINA }, bici: { name: 'Potro de Hierro', d: MAQUINA }, avion: { name: 'Grifo de Hierro', d: MAQUINA }, barco: { name: 'Navío Fantasma', d: MAQUINA },
+};
+const rule = run => run.boss === 'foto' ? BEASTS[run.wild.kind].d : '';
+export const foe = run => run.boss === 'foto' ? BEASTS[run.wild?.kind] : BOSSES[run.boss];
+/** ¿Puede salir un rival de la próxima foto? Uno por ronda como mucho, y nunca en una de jefe. */
+export const canAmbush = run => !run.boss && run.wildRound !== run.round && run.done > 0 && run.done < run.cards;
+export function ambush(run, wild) { // la ronda queda en pausa mientras dura
+  run.back = { cards: run.cards, done: run.done, score: run.score, target: run.target };
+  run.boss = 'foto'; run.wild = wild; run.wildRound = run.round;
+  Object.assign(run, { cards: 5, done: 0, score: 0, target: Math.max(20, Math.round(run.target * .7 / 5) * 5) });
+}
+export function endAmbush(run) {
+  const beaten = won(run), prize = beaten ? Math.round(run.back.target * .15) : 0;
+  Object.assign(run, run.back, { boss: null, wild: null, back: null });
+  if (beaten) { run.rerolls++; run.score += prize; run.total += prize; }
+  return { beaten, prize };
+}
+
 export function rand(run) { // mulberry32 con el estado dentro de la partida
   let t = (run.rs = (run.rs + 0x6d2b79f5) | 0);
   t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -110,6 +138,7 @@ export function goal(round, boss, mode) {
 export function windowFor(run, photos) {
   if (lv(run, 'calm')) return Infinity;
   const s = (4.5 + 1.5 * lv(run, 'time')) * (1 + 0.35 * (photos - 1));
+  if (rule(run) === FIERA) return s * 0.7;
   return s * ({ campanero: 0.55, dragon: 0.75, lobo: Math.max(0.4, 1 - 0.06 * run.done) }[run.boss] || 1);
 }
 export function cool(run) {
@@ -129,7 +158,10 @@ function heal(run, part) {
 
 // Cuánto daño deja pasar cada jefe a un golpe.
 function guard(run) {
-  const n = run.done;
+  const n = run.done, d = rule(run);
+  if (d === COSA) return n <= 2 ? 0.5 : 1;
+  if (d === MAQUINA) return 0.8;
+  if (d === BEASTS.persona.d) return run.streak < 3 ? 0.5 : 1;
   switch (run.boss) {
     case 'caballero': return n <= 3 ? 0.5 : 1;
     case 'golem': return 0.7;
@@ -194,6 +226,7 @@ export function play(run, photos, deletedPhotos) {
     run.revived = revived = true;
     run.score = Math.round(run.target * 0.75);
   } else if (run.boss === 'vampiro' && run.done % 3 === 0 && !won(run)) healed = heal(run, 0.08);
+  else if (rule(run) === BEASTS.planta.d && run.done % 2 === 0 && !won(run)) healed = heal(run, 0.06);
   run.deleted += deletedPhotos.length;
   run.kept += photos.length - deletedPhotos.length;
   run.bytes += deletedPhotos.reduce((s, p) => s + p.size, 0);

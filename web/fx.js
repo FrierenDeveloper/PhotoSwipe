@@ -109,6 +109,8 @@ export const sfx = {
   cool() { tone(300, .3, 'sawtooth', .05, 0, 110); },
   win() { [0, 4, 7, 12, 16].forEach((s, i) => tone(392 * 2 ** (s / 12), .35, 'triangle', .12, i * .09)); },
   lose() { [7, 4, 0].forEach((s, i) => tone(196 * 2 ** (s / 12), .4, 'triangle', .13, i * .17)); },
+  scan() { tone(1400, .3, 'sine', .06, 0, 500); tone(180, .9, 'sawtooth', .03, .3, 520); },
+  blip(n) { tone(620 + n * 110, .06, 'square', .04); },
   pick() { tone(520, .1); tone(780, .2, 'triangle', .12, .08); },
 };
 export function buzz(ms) {

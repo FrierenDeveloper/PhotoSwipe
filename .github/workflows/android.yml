@@ -43,3 +43,6 @@ jobs:
           target: google_apis
           arch: x86_64
           script: python3 test/emulador.py PhotoSwipe.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: capturas, path: emboscada.png, if-no-files-found: ignore }

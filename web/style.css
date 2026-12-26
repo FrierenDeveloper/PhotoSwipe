@@ -103,6 +103,23 @@ footer{display:flex;align-items:center;justify-content:center;gap:clamp(6px,2.6v
 .shake{animation:shake .28s}
 @keyframes shake{20%{translate:-7px 4px}40%{translate:6px -5px}60%{translate:-4px -3px}80%{translate:3px 3px}}
 
+/* Emboscada: de la foto a la batalla */
+.veil{position:fixed;inset:0;z-index:20;background:#0b0418d9;animation:veil .2s;touch-action:none}
+.veil canvas{position:absolute;box-shadow:0 0 0 4px #fff6b0,0 0 44px 10px #ffd23f}
+.veil.out{opacity:0;transition:opacity .25s;pointer-events:none}
+@keyframes veil{from{opacity:0}}
+.leaper{position:fixed;z-index:21;transform-origin:0 0;image-rendering:pixelated;pointer-events:none}
+/* Hoja de 9 posturas: 0-3 reposo, 4-6 ataque, 7-8 daño */
+.beast{background-size:900% 100%!important;animation:idle .84s steps(1) infinite}
+@keyframes idle{0%,100%{background-position:0 0}25%{background-position:12.5% 0}50%{background-position:25% 0}75%{background-position:37.5% 0}}
+.beast.strike{animation:lunge .6s steps(1),idle .84s .6s steps(1) infinite}
+@keyframes lunge{0%{background-position:50% 0;translate:-6px 0}38%{background-position:62.5% 0;translate:20px 4px}72%{background-position:75% 0;translate:9px 0}100%{background-position:0 0}}
+.beast.hurt{animation:ouch .42s steps(1),idle .84s .42s steps(1) infinite}
+@keyframes ouch{0%{background-position:87.5% 0;translate:-9px 0;filter:brightness(4) saturate(0)}25%{background-position:87.5% 0;translate:-9px 0;filter:none}60%{background-position:100% 0;translate:-4px 0}100%{background-position:0 0}}
+.beast.block{animation:block .3s steps(1),idle .84s steps(1) infinite}
+.beast.yield{background-position:100% 0;animation:yield .9s steps(9) forwards}
+@keyframes yield{25%{translate:0 10px;filter:brightness(1)}40%{translate:0 0}60%{filter:brightness(3) saturate(0)}100%{translate:40px 160px;scale:.1;filter:brightness(3) saturate(0);opacity:0}}
+
 /* Jefes */
 #arena{display:flex;align-items:flex-end;margin-top:4px}
 #plate{flex:1;align-self:center;padding:8px 10px;background:#1a0710d9;border:3px solid var(--ink);box-shadow:0 0 0 3px #b5812a;margin:3px;display:grid;gap:4px;font-size:20px;line-height:1}

@@ -145,12 +145,13 @@ const scenes = {
     for (let x = -80; x < 70; x += 7) box(g, x, 150, 2 + r() * 4, 42, '#2d2928'); g.restore();
   },
 };
-const box = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+let bare = false; // dibujar solo la figura, sin fondo
+const box = (g, x, y, w, h, c) => { if (bare && w >= 400) return; g.fillStyle = c; g.fillRect(x, y, w, h); };
 const ell = (g, x, y, a, b, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); };
 const disc = (g, x, y, r, c) => { g.globalAlpha = .25; ell(g, x, y, r * 1.8, r * 1.8, c); g.globalAlpha = 1; ell(g, x, y, r, r, c); };
 const poly = (g, p, c) => { g.fillStyle = c; g.beginPath(); p.forEach(q => g.lineTo(...q)); g.fill(); };
 const blob = (g, p, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(...p[0]); g.bezierCurveTo(...p[1], ...p[2], ...p[3]); p.slice(4).forEach(q => g.lineTo(...q)); g.fill(); };
-const sky = (g, [a, b]) => { const q = g.createLinearGradient(0, 0, 0, 400); q.addColorStop(0, a); q.addColorStop(1, b); g.fillStyle = q; g.fillRect(0, 0, 400, 500); };
+const sky = (g, [a, b]) => { if (bare) return; const q = g.createLinearGradient(0, 0, 0, 400); q.addColorStop(0, a); q.addColorStop(1, b); g.fillStyle = q; g.fillRect(0, 0, 400, 500); };
 
 export function demo() {
   const s = { rs: 2024 }, kinds = Object.keys(scenes), photos = [], urls = new Map();
@@ -164,17 +165,26 @@ export function demo() {
   }
   const inTrash = new Set(photos.slice(150).map(p => p.id));
   const gone = new Set();
+  const draw = p => {
+    const c = document.createElement('canvas'); c.width = 600; c.height = 750;
+    const g = c.getContext('2d'), st = { rs: p.seed };
+    g.scale(1.5, 1.5);
+    if (p.flaw === 'blur' && !bare) g.filter = 'blur(13px)';
+    if (p.k) { g.translate(200, 250); g.rotate(p.k * .02); g.scale(1.06, 1.06); g.translate(-200 + p.k * 4, -250); }
+    scenes[p.scene](g, () => rand(st));
+    if (p.flaw === 'dark' && !bare) { g.setTransform(1, 0, 0, 1, 0, 0); g.filter = 'none'; box(g, 0, 0, 600, 750, '#050308e0'); }
+    return c;
+  };
   const base = {
+    figure(p) { // al ser dibujos, la silueta se conoce y no hace falta el reconocedor
+      const kind = { gato: 'gato', retrato: 'persona' }[p.scene];
+      if (!kind) return null;
+      bare = true; try { return { kind, mask: draw(p).toDataURL() }; } finally { bare = false; }
+    },
     demo: true,
     async url(p) {
       if (!urls.has(p.id)) {
-        const c = document.createElement('canvas'); c.width = 600; c.height = 750;
-        const g = c.getContext('2d'), st = { rs: p.seed };
-        g.scale(1.5, 1.5);
-        if (p.flaw === 'blur') g.filter = 'blur(13px)';
-        if (p.k) { g.translate(200, 250); g.rotate(p.k * .02); g.scale(1.06, 1.06); g.translate(-200 + p.k * 4, -250); }
-        scenes[p.scene](g, () => rand(st));
-        if (p.flaw === 'dark') { g.setTransform(1, 0, 0, 1, 0, 0); g.filter = 'none'; box(g, 0, 0, 600, 750, '#050308e0'); }
+        const c = draw(p);
         urls.set(p.id, URL.createObjectURL(await new Promise(r => c.toBlob(r, 'image/jpeg', .85))));
       }
       return urls.get(p.id);

@@ -9,6 +9,9 @@ con cada foto que decides.
   donde se borran para siempre o se recuperan, y tocar una foto del grupo la salva.
 - **Las parecidas, juntas.** Copias, ráfagas y tomas de la misma escena salen seguidas y con una tira
   para compararlas, pero cada una se decide por separado.
+- **Emboscadas.** Al borrar una foto puede salir de ella un rival: la app reconoce un perro, una planta, una
+  persona, un coche… y lo convierte en un personaje en pixel art con los colores de la foto. El reconocedor
+  va dentro de la app (`web/vision`) y funciona sin conexión.
 - **La papelera es la de Android**, así que incluye lo que ya había antes de instalar la app.
 - **Nada se borra al deslizar.** Las fotos se marcan, las repasas en una cuadrícula y Android pide
   confirmación antes de moverlas a su papelera (30 días para recuperarlas).
@@ -32,6 +35,10 @@ que desinstalar la anterior (se pierden récords y la lista de fotos ya vistas, 
 | `web/engine.js` | Reglas, mejoras, jefes y puntuación (sin DOM) |
 | `web/photos.js` | Fuentes de fotos: Android, carpeta, muestra. También la Bola de cristal |
 | `web/similar.js` | Huellas para encontrar fotos iguales o parecidas |
+| `web/creature.js`, `web/creature-worker.js` | Qué hay en la foto y de qué colores |
+| `web/beasts.js` | Los 18 rivales, con sus 9 posturas |
+| `web/reveal.js` | Animación de la emboscada |
+| `web/vision/` | Reconocedor sin conexión (se regenera con `tools/vision.sh`) |
 | `web/fx.js` | Trituradora, chispas, sonido y vibración |
 | `web/main.js` | Pantallas y gestos |
 | `web/bosses.js` | Sprites del cronista, el mercader y los 20 jefes, dibujados por código |

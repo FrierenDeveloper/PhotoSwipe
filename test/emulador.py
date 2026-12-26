@@ -183,3 +183,29 @@ files = adb('ls', '-A', '/sdcard/DCIM/Camera').split()
 assert not files, f'Siguen en disco: {files}'
 assert not crashed(), crashed()
 print('Recorrido completo: papelera, recuperar y borrado definitivo')
+
+# Emboscada: el reconocedor funciona dentro de Android, sin red, y la figura sale a pelear al borrar su foto.
+import urllib.request
+for name, url in [('perro', 'https://raw.githubusercontent.com/pytorch/hub/master/images/dog.jpg'),
+                  ('flor', 'https://raw.githubusercontent.com/scikit-learn/scikit-learn/main/sklearn/datasets/images/flower.jpg')]:
+    urllib.request.urlretrieve(url, f'/tmp/{name}.jpg')
+    for k in range(3):
+        subprocess.run(['adb', 'push', f'/tmp/{name}.jpg', f'/sdcard/DCIM/Camera/{name}{k}.jpg'], check=True)
+adb('content', 'call', '--uri', 'content://media', '--method', 'scan_volume', '--arg', 'external_primary')
+time.sleep(3)
+adb('am', 'force-stop', 'app.photoswipe')
+launch()
+tap('^Galería$')
+find('Quedan 6 fotos')
+tap('^Jugar$')
+time.sleep(15)  # primera carga del reconocedor
+tap('^Guardar$')
+time.sleep(5)
+tap('^Borrar$')
+find('^(Sabueso|Planta Viva)$')
+find('^Vida \\d+ de \\d+')
+subprocess.run('adb exec-out screencap -p > emboscada.png', shell=True)
+print('Emboscada en Android: la figura de la foto sale a pelear')
+for _ in range(4):
+    tap('^Guardar$')
+assert not crashed(), crashed()

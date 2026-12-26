@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../web/engine.js';
+import { KINDS, findSubject, palette } from '../web/creature.js';
+import { DRAWN, FRAMES, grids } from '../web/beasts.js';
 import { alike, distance, family, fingerprint, link } from '../web/similar.js';
 
 const photos = n => Array.from({ length: n }, (_, i) => ({ id: 'p' + i, size: 1e6 + i, date: i * 60000, shot: i % 5 === 0 }));
@@ -146,4 +148,40 @@ test('equilibrio entre jefes', t => {
   }
   t.diagnostic('victorias %: ' + JSON.stringify(rate));
   for (const [b, v] of Object.entries(rate)) assert.ok(v >= 35 && v <= 97, `${b}: ${v} %`);
+});
+
+test('emboscada: pausa la ronda, no la pierde y como mucho una por ronda', () => {
+  const p = [{ id: 1, size: 1 }];
+  for (const kind of Object.keys(E.BEASTS)) {
+    let wins = 0;
+    for (let seed = 0; seed < 200; seed++) {
+      const run = E.newRun(seed); for (let i = 0; i < 3; i++) E.play(run, p, p);
+      const before = { cards: run.cards, done: run.done, score: run.score, target: run.target };
+      assert.ok(E.canAmbush(run)); E.ambush(run, { kind, colors: {} });
+      assert.equal(E.foe(run).name, E.BEASTS[kind].name);
+      while (!E.roundOver(run)) { if (seed % 3 === 0 && run.done === 2) E.cool(run); E.play(run, p, p); }
+      const { beaten, prize } = E.endAmbush(run); wins += beaten;
+      assert.deepEqual({ cards: run.cards, done: run.done, score: run.score, target: run.target }, { ...before, score: before.score + prize });
+      assert.equal(run.boss, null); assert.ok(!E.canAmbush(run));
+    }
+    assert.ok(wins >= 80, `${kind}: ${wins}/200`); 
+  }
+});
+test('cada rival tiene nombre y 9 posturas distintas que caben enteras', () => {
+  const c = { a: '#c8843c', b: '#f0e6d8', leaf: '#5a9a3c', top: '#2f6fa0', b2: '#e8e0d0', skin: '#c98a5c', hair: '#3a241c', legs: '#4a4a60' };
+  assert.deepEqual([...DRAWN].sort(), Object.keys(E.BEASTS).sort());
+  for (const k of DRAWN) {
+    assert.ok(KINDS.includes(k), k);
+    const g = grids(k, c); assert.equal(g.length, FRAMES);
+    assert.equal(new Set(g.map(f => JSON.stringify(f))).size, FRAMES, `${k}: posturas repetidas`);
+    for (const f of g) assert.ok(f.flat().filter(Boolean).length > 200, k);
+  }
+});
+test('silueta y colores de una figura', () => {
+  const w = 100, h = 80, cat = new Uint8Array(w * h), rgba = new Uint8ClampedArray(w * h * 4).fill(255);
+  for (let y = 20; y < 70; y++) for (let x = 30; x < 70; x++) { cat[y * w + x] = 12; rgba[(y * w + x) * 4 + 2] = x * 3; }
+  cat[0] = 15; // una mota suelta no cuenta
+  const s = findSubject(cat, w, h); assert.equal(s.kind, 'perro'); assert.deepEqual(s.box, [30, 20, 70, 70]);
+  assert.match(palette(rgba, w, s).a, /^#[0-9a-f]{6}$/);
+  assert.equal(findSubject(new Uint8Array(w * h), w, h), null); assert.equal(findSubject(new Uint8Array(w * h).fill(15), w, h), null, 'si llena la foto no hay silueta');
 });

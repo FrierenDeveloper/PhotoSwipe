@@ -136,7 +136,8 @@ public class MainActivity extends Activity {
             return ok("image/jpeg", new ByteArrayInputStream(out.toByteArray()), "max-age=3600");
         }
         String mime = path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css"
-                : path.endsWith(".woff2") ? "font/woff2" : "text/html";
+                : path.endsWith(".woff2") ? "font/woff2" : path.endsWith(".wasm") ? "application/wasm"
+                : path.endsWith(".tflite") ? "application/octet-stream" : "text/html";
         return ok(mime, getAssets().open(path.substring(1)), "no-cache");
     }
 

@@ -248,7 +248,20 @@ export function sprite(id) {
     }
   };
   art[id]({ m, r, o, l });
+  return (cache[id] = sheet(g));
+}
 
+/** Contorno y luz. Con una rejilla de colores hace dos fotogramas (respira); con varias, uno por rejilla. */
+export function sheet(g) {
+  const many = Array.isArray(g[0]?.[0]), all = (many ? g : [g]).map(inked), cells = all[0];
+  const cv = document.createElement('canvas'); cv.width = W * (many ? all.length : 2); cv.height = H;
+  const cx = cv.getContext('2d');
+  // Segundo fotograma: el torso baja un píxel, como si respirase.
+  (many ? all : [cells, cells]).forEach((list, f) => { for (const p of list) { cx.fillStyle = p.c; cx.fillRect(p.x + f * W, p.y + (!many && f && p.y < 24 ? 1 : 0), 1, 1); } });
+  return { url: cv.toDataURL(), cells };
+}
+
+function inked(g) {
   const at = (x, y) => g[y]?.[x], cells = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     let c = at(x, y);
@@ -257,9 +270,5 @@ export function sprite(id) {
     const k = !at(x - 1, y) || !at(x, y - 1) ? 1.22 : !at(x + 1, y) || !at(x + 2, y) || !at(x, y + 1) ? .68 : x > W / 2 + 4 && (x + y) % 2 && !at(x + 4, y) ? .8 : 1;
     cells.push({ x, y, c: `rgb(${rgb(c).map(v => Math.min(255, Math.round(v * k)))})` });
   }
-  const cv = document.createElement('canvas'); cv.width = W * 2; cv.height = H;
-  const cx = cv.getContext('2d');
-  // Segundo fotograma: el torso baja un píxel, como si respirase.
-  for (const f of [0, 1]) for (const p of cells) { cx.fillStyle = p.c; cx.fillRect(p.x + f * W, p.y + (f && p.y < 24 ? 1 : 0), 1, 1); }
-  return (cache[id] = { url: cv.toDataURL(), cells });
+  return cells;
 }

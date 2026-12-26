@@ -3,6 +3,8 @@ import { native, nativeTrash, canFolder, folder, demo, inspect, store } from './
 import { sprite, W } from './bosses.js';
 import { scene, landOf, icon } from './scene.js';
 import { family, index, link } from './similar.js';
+import { beast } from './beasts.js';
+import { reveal, leap } from './reveal.js';
 import { bolt, crumble, sparks, shred, sfx, buzz, setMuted, calm } from './fx.js';
 
 const $ = id => document.getElementById(id);
@@ -27,7 +29,7 @@ function load() {
   marked = new Set((s.marked || []).filter(id => byId.has(id)));
   stats = { best: 0, round: 0, freed: 0, gone: 0, ...s.stats };
   cut = !!s.playing && Date.now() - s.at < 6e5; // se cerró a media partida hace poco
-  run = s.run?.mode && (!s.run.boss || E.BOSSES[s.run.boss]) ? s.run : null;
+  run = s.run?.mode && (!s.run.boss || E.foe(s.run)) ? s.run : null;
   if (run) for (const id in run.ups) if (!E.UP[id]) delete run.ups[id]; // mejoras de versiones anteriores
 }
 function save() {
@@ -132,14 +134,16 @@ function resume() {
   pool = E.shuffle({ rs: run.seed }, fresh());
   $('keep').ariaLabel = src.trash ? 'Recuperar' : 'Guardar';
   if (run.phase === 'shop') return shop();
+  if (run.boss === 'foto' && E.roundOver(run)) E.endAmbush(run);
   if (E.roundOver(run)) return finish(false);
   enter();
 }
 function enter() {
-  if (run.boss && !run.done) return meet();
+  if (run.boss && run.boss !== 'foto' && !run.done) return meet();
   show('game'); save(); deal(); intro();
 }
-const paint = (node, id) => { node.style.backgroundImage = `url(${sprite(id).url})`; };
+const art = r => r.boss === 'foto' ? beast(r.wild) : sprite(r.boss);
+const paint = (node, id) => { node.style.backgroundImage = `url(${(id === 'foto' ? art(run) : sprite(id)).url})`; node.classList.toggle('beast', id === 'foto'); };
 function meet() { // presentación del jefe, con el reloj parado
   const f = E.BOSSES[run.boss];
   show('boss');
@@ -151,13 +155,18 @@ function meet() { // presentación del jefe, con el reloj parado
 }
 $('fight').onclick = () => { show('game'); save(); deal(); intro(); };
 function hitBoss(r, del, x) {
-  const foe = $('foe'), b = $('deck').getBoundingClientRect(), f = foe.getBoundingClientRect(), slain = E.won(run), cells = sprite(run.boss).cells;
+  const foe = $('foe'), b = $('deck').getBoundingClientRect(), f = foe.getBoundingClientRect(), slain = E.won(run), wild = run.boss === 'foto', cells = art(run).cells;
   bolt({ x: b.left + b.width / 2 + x, y: b.top + b.height * .4 }, { x: f.left + f.width / 2, y: f.top + f.height / 2 }, del ? '#ff6a5a' : '#7be0c3', () => {
     if (screen !== 'game') return;
     foe.classList.remove('strike', 'hurt', 'block');
-    if (slain) { crumble(f, cells, W); foe.classList.add('dead'); sfx.slay(); buzz(120); again($('table'), 'shake'); }
+    if (slain && wild) { again(foe, 'yield'); sfx.slay(); buzz(60); }
+    else if (slain) { crumble(f, cells, W); foe.classList.add('dead'); sfx.slay(); buzz(120); again($('table'), 'shake'); }
     else if (r.block) { again(foe, 'block'); sfx.clank(); }
     else { again(foe, 'hurt'); sfx.hit(); }
+    if (wild && !slain && run.done % 2 === 0) setTimeout(() => { // devuelve el golpe (solo es teatro: no quita puntos)
+      if (screen !== 'game' || run?.boss !== 'foto' || busy) return;
+      foe.classList.remove('hurt', 'block'); again(foe, 'strike'); sfx.clank(); setTimeout(() => again($('table'), 'shake'), 190);
+    }, 380);
     if (r.revived) { toast('¡Se ha vuelto a levantar!', 1300); sfx.roar(); }
     else if (r.healed) toast(`Recupera ${num(r.healed)} de vida`, 900);
   });
@@ -167,7 +176,7 @@ function intro() {
   if (screen !== 'game') return; // sin fotos, deal() ya ha terminado la partida
   $('roundName').textContent = `Ronda ${run.round}`;
   if (run.boss) {
-    paint($('foe'), run.boss); $('foe').className = 'sprite'; $('foeName').textContent = E.BOSSES[run.boss].name.replace(/^(El|La) /, '');
+    $('foe').className = 'sprite'; paint($('foe'), run.boss); $('foeName').textContent = E.foe(run).name.replace(/^(El|La) /, '');
     return;
   }
   toast(`Consigue ${num(run.target)} puntos en ${run.cards} cartas`, 1600);
@@ -191,7 +200,7 @@ function deal() {
   }
   else { ready?.remove(); cardEl = build(cur); $('deck').prepend(cardEl); }
   if (nextEl) $('deck').prepend(nextEl);
-  arm(); hud();
+  arm(); hud(); scout();
 }
 function arm() { heatMax = heat = E.windowFor(run, cur.length); }
 
@@ -284,9 +293,11 @@ function tap(c, tile) {
 function decide(del) {
   if (screen !== 'game' || busy || !cur) return;
   const c = cardEl, gone = del ? cur.filter(p => !c.saved.has(p.id)) : [], stay = cur.filter(p => !gone.includes(p));
+  const prey = E.canAmbush(run) && gone.find(p => preys.get(p.id));
   history.push({ run: JSON.stringify(run), photos: cur });
   gone.forEach(p => marked.add(p.id)); stay.forEach(p => kept.add(p.id));
-  const r = E.play(run, cur, gone), x = c.x || (del ? -40 : 40), b = $('deck').getBoundingClientRect(), hot = r.crit || r.echo;
+  const r = E.play(run, cur, gone), x = c.x || (del ? -40 : 40), b = $('deck').getBoundingClientRect(), hot = r.crit || r.echo, fought = run.boss;
+  if (prey && !E.roundOver(run) && (next || pool.length)) return spring(c, prey);
 
   c.classList.add('fly');
   if (del && !calm) { shred(c, x, x / 18 * Math.PI / 180); c.remove(); if (gone.length > 1 || hot) again($('table'), 'shake'); }
@@ -294,14 +305,81 @@ function decide(del) {
   sparks(b.left + b.width / 2 + x, b.top + b.height / 2, Math.min(10 + run.streak * 2 + (hot ? 40 : 0), 80), del ? ['#ffd23f', '#ff6a5a', '#fff6ec'] : ['#7be0c3', '#fff6ec', '#ffd23f'], hot ? 1.5 : 1);
   sfx[del ? 'del' : 'keep'](run.streak); if (r.crit) sfx.crit();
   buzz(hot ? 45 : 14);
-  if (run.boss) hitBoss(r, del, x);
+  if (fought) hitBoss(r, del, x);
   const pop = el('div', 'pop' + (hot ? ' hot' : ''), r.miss ? '¡Parado!' : `+${num(r.pts)}`); $('table').append(pop); setTimeout(() => pop.remove(), 850);
   again($('multText'), 'bump');
 
   cur = next; next = null; save();
-  if (E.roundOver(run) || (!cur && !pool.length)) { hud(); busy = true; heat = Infinity; setTimeout(() => { busy = false; finish(!E.roundOver(run)); }, run.boss ? 1400 : 750); }
+  if (run.boss === 'foto' && (E.roundOver(run) || (!cur && !pool.length))) {
+    hud(); busy = true; heat = Infinity;
+    setTimeout(() => {
+      busy = false; if (screen !== 'game') return;
+      const w = E.foe(run).name, { beaten, prize } = E.endAmbush(run);
+      history = []; save(); hud();
+      toast(beaten ? `${w} se rinde y vuelve a su foto. +${num(prize)} puntos` : `${w} se escapa. Sigue la ronda`, 1900);
+      if (beaten) sfx.win();
+      if (E.roundOver(run) || (!cur && !pool.length)) finish(!E.roundOver(run)); else { deal(); heat += 1.9; }
+    }, 1000);
+  } else if (E.roundOver(run) || (!cur && !pool.length)) { hud(); busy = true; heat = Infinity; setTimeout(() => { busy = false; finish(!E.roundOver(run)); }, run.boss ? 1400 : 750); }
   else deal();
 }
+
+/* ---------- Rivales que salen de las fotos ---------- */
+const preys = new Map(); // id de foto → su figura, o null si no tiene
+let eye2, tries = 0;
+function scout() { // mira en segundo plano la carta actual y la siguiente
+  if (!E.canAmbush(run)) { if (eye2) { eye2.terminate(); eye2 = null; } return; } // libera la memoria del reconocedor
+  if (tries < 0) return;
+  if (!eye2) {
+    // Si el móvil no puede con el reconocedor y la app se cae al cargarlo, a la tercera se deja de intentar.
+    tries = +store.get('photoswipe.vista') || 0;
+    if (tries >= 3) { tries = -1; return; }
+    store.set('photoswipe.vista', String(tries + 1));
+    try { eye2 = new Worker(new URL('creature-worker.js', import.meta.url), { type: 'module' }); } catch { tries = -1; return; }
+    eye2.onerror = () => { eye2?.terminate(); eye2 = null; tries = -1; };
+    eye2.onmessage = ({ data }) => {
+      if (data.fail) { console.warn('Reconocedor:', data.fail); return eye2.onerror(); }
+      if (data.ready) return;
+      if (tries >= 0) store.set('photoswipe.vista', '0');
+      preys.set(data.id, data.out && { ...data.out, cut: data.cut });
+    };
+  }
+  for (const p of [...cur, ...(next || [])]) if (!preys.has(p.id)) {
+    if (preys.size > 60) preys.delete(preys.keys().next().value);
+    preys.set(p.id, null);
+    look(eye2, p);
+  }
+}
+async function look(w, p) {
+  try {
+    const hint = src.figure && await src.figure(p);
+    if (src.figure && !hint) return;
+    w.postMessage({ id: p.id, url: new URL(await src.url(p, 512), location.href).href, hint });
+  } catch { /* sin figura */ }
+}
+// La foto se ilumina, se escanea, y la figura salta de ella a la zona de batalla.
+async function spring(c, photo) {
+  const prey = preys.get(photo.id), tile = c.querySelectorAll('.tile')[c.photos.indexOf(photo)], mine = run;
+  E.ambush(run, { kind: prey.kind, colors: prey.colors });
+  cur = next; next = null; busy = true; heat = Infinity; save();
+  c.classList.add('back'); pose(c, 0, 0); buzz(20);
+  await new Promise(r => setTimeout(r, 160));
+  const ok = () => screen === 'game' && run === mine;
+  const from = calm ? null : await reveal(tile, prey, ok);
+  if (ok()) {
+    shred(c, 0, 0); c.remove(); hud();
+    const foe = $('foe'); foe.className = 'sprite dead'; paint(foe, 'foto');
+    $('foeName').textContent = E.foe(run).name;
+    sfx.roar(); buzz(70);
+    if (from) await leap(art(run).url, from, foe.getBoundingClientRect());
+    foe.classList.remove('dead'); again(foe, 'strike');
+  }
+  busy = false; c.remove();
+  if (!ok()) return;
+  again($('table'), 'shake'); deal(); heat += 2.6;
+  toast(`¡${E.foe(run).name}! ${E.foe(run).d}`, 2200);
+}
+
 function undo() {
   if (screen !== 'game' || busy || !history.length) return;
   const h = history.pop();
