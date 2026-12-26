@@ -161,6 +161,7 @@ function build(photos, behind) {
   cap.append(el('span', '', n > 1 ? `${n} fotos. Toca las que quieras salvar` : new Date(photos[0].date).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })),
     el('span', '', mb(photos.reduce((s, p) => s + p.size, 0))));
   c.append(cap, el('div', 'stamp d', 'Borrar'), el('div', 'stamp k', 'Guardar'));
+  c.querySelectorAll('.stamp').forEach(s => { s.ariaHidden = 'true'; }); // ya están los botones
   drag(c);
   return c;
 }
