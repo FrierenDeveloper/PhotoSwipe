@@ -132,11 +132,7 @@ public class MainActivity extends Activity {
             int px = Math.max(64, Math.min(w == null ? 1080 : Integer.parseInt(w), 2048));
             Uri photo = uri(Long.parseLong(path.substring(7)));
             Bitmap b = picture(photo, px);
-            if (px >= 512) { // temporal: compara con lo que daba la miniatura
-                Bitmap t = getContentResolver().loadThumbnail(photo, new Size(px, px), null);
-                Log.i("PhotoSwipe", "foto pedida " + px + ": entregada " + b.getWidth() + "x" + b.getHeight()
-                        + ", miniatura " + t.getWidth() + "x" + t.getHeight());
-            }
+            if (px >= 512) Log.i("PhotoSwipe", "foto pedida " + px + ": entregada " + b.getWidth() + "x" + b.getHeight());
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             b.compress(Bitmap.CompressFormat.JPEG, 88, out);
             b.recycle();
