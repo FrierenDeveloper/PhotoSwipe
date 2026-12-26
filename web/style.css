@@ -112,6 +112,23 @@ footer{display:flex;align-items:center;justify-content:center;gap:clamp(6px,2.6v
 .beast.yield{background-position:100% 0;animation:yield .9s steps(9) forwards}
 @keyframes yield{25%{translate:0 10px;filter:brightness(1)}40%{translate:0 0}60%{filter:brightness(3) saturate(0)}100%{translate:40px 160px;scale:.1;filter:brightness(3) saturate(0);opacity:0}}
 
+/* Jefes que estorban la vista. Nada de esto se aplica mientras el dedo está sobre la carta. */
+#deck[data-hex] .tile>img{transition:filter .25s,opacity .2s}
+#deck[data-hex=espectro] .card:not(.holding) .tile>img{animation:fog 3.4s ease-in-out infinite}
+@keyframes fog{0%,100%{filter:blur(0) brightness(1)}50%{filter:blur(3px) brightness(1.15)}}
+#deck[data-hex=bruja] .card:not(.holding) .tile>img{filter:sepia(.55) hue-rotate(55deg) saturate(1.5)}
+#deck[data-hex=gargola] .card:not(.holding) .tile>img{filter:grayscale(.9) contrast(.9)}
+#deck[data-hex=bufon] .card:not(.holding) .tile>img{animation:dance 2.2s ease-in-out infinite}
+@keyframes dance{0%,100%{transform:rotate(-2.5deg) scale(1.07) translateX(-5px)}50%{transform:rotate(2.5deg) scale(1.07) translateX(5px)}}
+#deck[data-hex=nigromante] .card:not(.holding) .tile::after,#deck[data-hex=arana] .card:not(.holding) .tile::after{content:'';position:absolute;inset:0;pointer-events:none}
+#deck[data-hex=nigromante] .card:not(.holding) .tile::after{background:radial-gradient(ellipse at 50% 45%,transparent 38%,#12041ee6 92%);animation:gloom 2.8s ease-in-out infinite alternate}
+@keyframes gloom{from{opacity:.65}to{opacity:1}}
+#deck[data-hex=arana] .card:not(.holding) .tile::after{background:repeating-conic-gradient(from 0deg at 0 0,#f4f0ffcc 0 .7deg,transparent .7deg 15deg) top left/34% 26% no-repeat,
+  repeating-conic-gradient(from 180deg at 100% 100%,#f4f0ffcc 0 .7deg,transparent .7deg 15deg) bottom right/34% 26% no-repeat,
+  radial-gradient(circle at 0 0,transparent 0 17px,#f4f0ffd9 17px 19px,transparent 19px 38px,#f4f0ffd9 38px 40px,transparent 40px 62px,#f4f0ffd9 62px 64px,transparent 64px),
+  radial-gradient(circle at 100% 100%,transparent 0 17px,#f4f0ffd9 17px 19px,transparent 19px 38px,#f4f0ffd9 38px 40px,transparent 40px 62px,#f4f0ffd9 62px 64px,transparent 64px)}
+@media(prefers-reduced-motion:reduce){#deck[data-hex] .tile>img{animation:none!important}}
+
 /* Jefes */
 #arena{margin-top:4px}
 #plate{padding:4px 10px 6px;background:#1a0710d9;border:3px solid var(--ink);box-shadow:0 0 0 3px #b5812a;margin:3px;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;font-size:18px;line-height:1}

@@ -145,13 +145,20 @@ function enter() {
 }
 const art = r => r.boss === 'foto' ? beast(r.wild) : r.boss ? sprite(r.boss) : beast({ kind: r.minion, colors: COLORS[r.minion] });
 const paint = (node, id) => { const a = id === 'enemy' ? art(run) : sprite(id); node.style.backgroundImage = `url(${a.url})`; node.classList.toggle('beast', !!a.n); };
+// Algunos jefes estorban la vista. Con el dedo sobre la foto siempre se ve limpia.
+const HEXES = {
+  arana: 'Sus telarañas tapan las esquinas de la foto.', espectro: 'Su niebla difumina la foto a ratos.',
+  bruja: 'Su hechizo tiñe la foto de verde.', bufon: 'Hace bailar la foto.',
+  nigromante: 'Cubre la foto de sombras.', gargola: 'Vuelve gris la foto, como piedra.',
+};
+function hex() { $('deck').dataset.hex = run && HEXES[run.boss] ? run.boss : ''; }
 function meet() { // presentación del jefe, con el reloj parado
   const f = E.BOSSES[run.boss];
   show('boss');
   travel(landOf(run.round));
   save();
   paint($('bossSprite'), run.boss);
-  $('bossName').textContent = f.name; $('bossRule').textContent = `${f.d}\nVida ${num(run.target)}, ${run.cards} cartas`;
+  $('bossName').textContent = f.name; $('bossRule').textContent = `${f.d}${HEXES[run.boss] ? `\n${HEXES[run.boss]} Deja el dedo encima para verla limpia.` : ''}\nVida ${num(run.target)}, ${run.cards} cartas`;
   sfx.roar(); buzz(70);
 }
 $('fight').onclick = () => { show('game'); save(); deal(); intro(); };
@@ -219,7 +226,7 @@ function deal() {
   }
   else { ready?.remove(); cardEl = build(cur); $('deck').prepend(cardEl); }
   if (nextEl) $('deck').prepend(nextEl);
-  arm(); hud(); scout();
+  hex(); arm(); hud(); scout();
 }
 function arm() { heatMax = heat = E.windowFor(run, cur.length); }
 
@@ -287,14 +294,14 @@ function drag(c) {
   c.onpointerdown = e => {
     if (c !== cardEl || busy || s) return;
     s = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, tile: e.target.closest('.tile') };
-    held = true; paused = false; missed = 0;
+    held = true; paused = false; missed = 0; c.classList.add('holding');
     c.classList.remove('back');
     try { c.setPointerCapture(e.pointerId); } catch {}
   };
   c.onpointermove = e => { if (s?.id === e.pointerId) pose(c, e.clientX - s.x, (e.clientY - s.y) * .6); };
   c.onpointerup = e => {
     if (s?.id !== e.pointerId) return;
-    held = false;
+    held = false; c.classList.remove('holding');
     const dx = e.clientX - s.x, dy = e.clientY - s.y, dt = e.timeStamp - s.t, tile = s.tile; s = null;
     if (c !== cardEl) return;
     if (Math.hypot(dx, dy) < 9) { pose(c, 0, 0); if (tile) tap(c, tile); return; }
@@ -302,7 +309,7 @@ function drag(c) {
     if (Math.abs(dx) > Math.min(110, c.offsetWidth * .3) || flick) return decide(dx < 0);
     c.classList.add('back'); pose(c, 0, 0);
   };
-  c.onpointercancel = e => { if (s?.id === e.pointerId) { s = null; held = false; c.classList.add('back'); pose(c, 0, 0); } };
+  c.onpointercancel = e => { if (s?.id === e.pointerId) { s = null; held = false; c.classList.remove('holding'); c.classList.add('back'); pose(c, 0, 0); } };
 }
 function tap(c, tile) {
   if (c.photos.length === 1) return tile.classList.toggle('fit');

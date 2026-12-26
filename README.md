@@ -9,6 +9,7 @@ con cada foto que decides.
   donde se borran para siempre o se recuperan, y tocar una foto del grupo la salva.
 - **Las parecidas, juntas.** Copias, ráfagas y tomas de la misma escena salen seguidas y con una tira
   para compararlas, pero cada una se decide por separado.
+- **Jefes que estorban.** Algunos difuminan, tiñen, tapan o mueven un poco la foto; con el dedo encima se ve limpia.
 - **Reliquias con medida.** El mercader sale tras la primera ronda y después al vencer a cada jefe.
 - **Cada ronda es un combate.** Tienes corazones y el enemigo ataca si tardas; con el dedo sobre la carta
   espera, y tras dos golpes sin respuesta el juego se pausa. Decidir rápido y encadenar rachas pega más fuerte.
