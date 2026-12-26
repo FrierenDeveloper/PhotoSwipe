@@ -106,6 +106,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        hushVoice();
         super.onPause();
         web.onPause();
     }
@@ -241,12 +242,6 @@ public class MainActivity extends Activity {
     private void hushVoice() {
         pending = null;
         if (voice != null) voice.stop();
-    }
-
-    @Override
-    protected void onPause() {
-        hushVoice();
-        super.onPause();
     }
 
     private class Bridge {
