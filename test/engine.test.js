@@ -65,6 +65,11 @@ test('una emboscada nunca acaba la partida', () => {
   const run = E.newRun(1); run.hp = 1; run.done = 1; E.ambush(run, { kind: 'gato', colors: {} });
   E.attack(run); assert.equal(run.hp, 1);
 });
+test('la revancha deja de borrar sin papelera al llegar el siguiente jefe', () => {
+  const run = E.newRun(1); run.round = 4; E.startRound(run); run.permanent = true;
+  while (run.round < 9) { E.startRound(run); assert.equal(run.permanent, true, `ronda ${run.round}`); }
+  E.startRound(run); assert.ok(run.boss); assert.equal(run.permanent, undefined);
+});
 test('el mercader sale tras la primera ronda y tras cada jefe', () => {
   assert.deepEqual(Array.from({ length: 12 }, (_, i) => i + 1).filter(round => E.merchant({ round })), [1, 3, 5, 10]);
 });

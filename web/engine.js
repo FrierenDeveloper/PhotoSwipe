@@ -126,6 +126,7 @@ export function startRound(run) {
   if (free.length < 2) met.splice(0, met.length - 1);
   run.boss = run.round % 15 === 0 ? 'dragon' : run.round % 5 === 0
     ? pick(run, free) : null;
+  if (run.boss) delete run.permanent; // el riesgo de la revancha acaba al llegar el siguiente jefe
   if (run.boss && run.boss !== 'dragon') met.push(run.boss);
   const kinds = Object.keys(MINIONS).filter(k => k !== run.minion);
   run.minion = pick(run, kinds);

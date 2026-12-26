@@ -10,7 +10,7 @@ con cada foto que decides.
 - **Las parecidas, juntas.** Copias, ráfagas y tomas de la misma escena salen seguidas y con una tira
   para compararlas, pero cada una se decide por separado.
 - **Revancha.** Si un jefe te gana, puedes repetirlo con las mismas fotos en el mismo orden. El precio: lo que
-  borres desde ahí hasta el final de la partida se elimina para siempre, sin papelera (tras revisarlo y confirmarlo).
+  borres desde ahí hasta el siguiente jefe se elimina para siempre, sin papelera (tras revisarlo y confirmarlo).
 - **Jefes que estorban.** Algunos difuminan, tiñen, tapan o mueven un poco la foto; con el dedo encima se ve limpia (el enemigo no espera).
 - **Reliquias con medida.** El mercader sale tras la primera ronda y la tercera, y después al vencer a cada jefe (cada 5 rondas).
 - **Cada ronda es un combate.** Tienes corazones y el enemigo ataca cada pocos segundos: su contador no se

@@ -135,7 +135,7 @@ function begin() {
   resume();
 }
 // Revancha: el mismo jefe con las mismas fotos en el mismo orden. A cambio, lo que se borre
-// desde ese momento hasta el final de la partida no va a la papelera.
+// desde ese momento hasta el siguiente jefe no va a la papelera.
 function rematch() {
   const v = revenge; revenge = null;
   run = JSON.parse(v.run); run.permanent = true;
@@ -151,8 +151,8 @@ function rematchButton() {
   const boss = E.BOSSES[JSON.parse(revenge.run).boss].name;
   const b = btn(`Revancha contra ${boss}`, () => {
     if (sure) return rematch();
-    sure = true; b.textContent = 'Sí: lo que borre será para siempre';
-    toast('Mismas fotos y mismo orden. En esta partida, lo que borres no irá a la papelera: no se podrá recuperar.', 6000);
+    sure = true; b.textContent = 'Sí, sin papelera hasta otro jefe';
+    toast('Mismas fotos y mismo orden. Hasta el siguiente jefe, lo que borres no irá a la papelera: no se podrá recuperar.', 6000);
   }, true);
   return b;
 }
