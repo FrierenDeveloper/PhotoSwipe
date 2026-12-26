@@ -209,3 +209,35 @@ print('Emboscada en Android: la figura de la foto sale a pelear')
 for _ in range(4):
     tap('^Guardar$')
 assert not crashed(), crashed()
+
+# Nitidez: la carta tiene que mostrar la foto original, no la miniatura que guarda la cámara.
+# La foto es roja y su miniatura interna azul: si se ve azul, se está estirando la miniatura.
+import io, piexif
+from PIL import Image
+
+def jpeg(size, color, **extra):
+    out = io.BytesIO()
+    Image.new('RGB', size, color).save(out, 'JPEG', **extra)
+    return out.getvalue()
+
+exif = piexif.dump({'0th': {}, 'Exif': {}, '1st': {piexif.ImageIFD.Compression: 6}, 'thumbnail': jpeg((160, 213), (0, 0, 255))})
+with open('/tmp/nitida.jpg', 'wb') as f:
+    f.write(jpeg((3000, 4000), (255, 0, 0), exif=exif))
+adb('am', 'force-stop', 'app.photoswipe')
+adb('pm', 'clear', 'app.photoswipe')
+adb('rm', '-rf', '/sdcard/DCIM/Camera')
+adb('mkdir', '-p', '/sdcard/DCIM/Camera')
+subprocess.run(['adb', 'push', '/tmp/nitida.jpg', '/sdcard/DCIM/Camera/nitida.jpg'], check=True)
+adb('content', 'call', '--uri', 'content://media', '--method', 'scan_volume', '--arg', 'external_primary')
+time.sleep(3)
+launch()
+tap('^Dar acceso')
+tap('(?i)^allow all|^allow$')
+find('Quedan 1 foto')
+tap('^Jugar$')
+time.sleep(5)
+shot = Image.open(io.BytesIO(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, check=True).stdout)).convert('RGB')
+r, g, b = shot.getpixel((shot.width // 2, shot.height // 2))
+print('Color en el centro de la carta:', (r, g, b))
+assert r > 180 and b < 80, 'La carta muestra la miniatura (baja resolución), no la foto original'
+print('Nitidez: la carta muestra la foto original')
