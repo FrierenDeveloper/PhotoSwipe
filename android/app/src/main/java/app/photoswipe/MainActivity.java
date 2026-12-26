@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -129,7 +130,7 @@ public class MainActivity extends Activity {
         if (path.startsWith("/photo/")) {
             String w = u.getQueryParameter("w");
             int px = Math.max(64, Math.min(w == null ? 1080 : Integer.parseInt(w), 2048));
-            Bitmap b = getContentResolver().loadThumbnail(uri(Long.parseLong(path.substring(7))), new Size(px, px), null);
+            Bitmap b = picture(uri(Long.parseLong(path.substring(7))), px);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             b.compress(Bitmap.CompressFormat.JPEG, 88, out);
             b.recycle();
@@ -139,6 +140,27 @@ public class MainActivity extends Activity {
                 : path.endsWith(".woff2") ? "font/woff2" : path.endsWith(".wasm") ? "application/wasm"
                 : path.endsWith(".tflite") ? "application/octet-stream" : "text/html";
         return ok(mime, getAssets().open(path.substring(1)), "no-cache");
+    }
+
+    /**
+     * Las miniaturas de Android miden como mucho media pantalla, o son la diminuta que guarda la cámara:
+     * sirven para las tiras, pero para ver la foto hay que abrir la original (ya reducida al leerla).
+     */
+    private Bitmap picture(Uri uri, int px) throws IOException {
+        if (px >= 512) {
+            try {
+                return ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), uri), (decoder, info, source) -> {
+                    int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                    // El lado corto llega a `px`, para que no se vea borrosa al recortarla en la carta.
+                    double k = Math.min(1, Math.min((double) px / Math.min(w, h), 2.4 * px / Math.max(w, h)));
+                    decoder.setTargetSize(Math.max(1, (int) Math.round(w * k)), Math.max(1, (int) Math.round(h * k)));
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                });
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                Log.w("PhotoSwipe", "Se muestra la miniatura de " + uri, e);
+            }
+        }
+        return getContentResolver().loadThumbnail(uri, new Size(px, px), null);
     }
 
     private static WebResourceResponse ok(String mime, InputStream in, String cache) {
