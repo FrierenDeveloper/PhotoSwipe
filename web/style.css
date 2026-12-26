@@ -219,6 +219,7 @@ dd{margin:0;font-size:36px;line-height:1;color:var(--sun)}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:6px;flex:1;align-content:start}
 #grid button{position:relative;aspect-ratio:1;background:var(--stone);overflow:hidden;padding:4px;border:3px solid var(--ink);background:var(--parch)}
 #grid img{width:100%;height:100%;object-fit:cover;display:block}
+#grid .doom{background:var(--red)}
 #grid .safe{background:var(--mint)}
 #grid .safe img{opacity:.3}
 #grid .safe:after{content:"Se queda";position:absolute;inset:0;display:grid;place-items:center;font-size:22px;color:var(--ink)}

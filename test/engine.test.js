@@ -14,9 +14,10 @@ function sim(seed, mode, { pace = 3, smart = true } = {}) {
   while (run.round < 60) {
     while (!E.roundOver(run)) {
       const c = E.draw(run, pool, E.bombReady(run) && !!(run.charge = 0, 1));
-      const t = pace * (1 + 0.35 * (c.length - 1)) * Math.exp((roll() + roll() + roll() - 1.5) * 1.3), w = E.windowFor(run, c.length);
-      for (let k = 1; k * w < t && run.hp > 0; k++) E.attack(run);
-      if (!E.dead(run)) E.play(run, c, c.slice(0, 1), t < w * 0.35);
+      const t = pace * (1 + 0.35 * (c.length - 1)) * Math.exp((roll() + roll() + roll() - 1.5) * 1.3);
+      if (run.foeRound !== run.round) { run.foeRound = run.round; run.clock = 0; } // el contador del enemigo corre seguido
+      for (run.clock += t; run.clock > E.windowFor(run) && run.hp > 0; run.clock -= E.windowFor(run)) E.attack(run);
+      if (!E.dead(run)) E.play(run, c, c.slice(0, 1), t < E.quickFor(c.length));
     }
     if (!E.won(run)) break;
     const o = E.offer(run);
@@ -65,7 +66,7 @@ test('una emboscada nunca acaba la partida', () => {
   E.attack(run); assert.equal(run.hp, 1);
 });
 test('el mercader sale tras la primera ronda y tras cada jefe', () => {
-  assert.deepEqual(Array.from({ length: 12 }, (_, i) => i + 1).filter(round => E.merchant({ round })), [1, 3, 6, 9, 12]);
+  assert.deepEqual(Array.from({ length: 12 }, (_, i) => i + 1).filter(round => E.merchant({ round })), [1, 3, 5, 10]);
 });
 test('ofertas sin repetir y hasta agotar mejoras', () => {
   const run = E.newRun(9);
@@ -102,13 +103,13 @@ test('parecidas: copias exactas, misma escena y copias lejanas', () => {
   const all = [p({ id: 'x', date: 5 }), p({ id: 'y' }), p({ id: 'z', hash: far })];
   link(all[0], all); assert.deepEqual(family(all[0], all).map(q => q.id), ['y', 'x']); assert.equal(all[2].fam, undefined);
 });
-test('jefes: cada 3 rondas, sin repetir en la partida, y el Dragón cada 9', () => {
+test('jefes: cada 5 rondas, sin repetir en la partida, y el Dragón cada 15', () => {
   for (let k = 1; k < 200; k++) {
     const run = E.newRun(k); const met = [];
-    while (run.round < 27) {
+    while (run.round < 45) {
       E.startRound(run);
-      assert.equal(!!run.boss, run.round % 3 === 0);
-      if (run.boss) { assert.equal(run.boss === 'dragon', run.round % 9 === 0); if (run.boss !== 'dragon') { assert.ok(!met.includes(run.boss)); met.push(run.boss); } }
+      assert.equal(!!run.boss, run.round % 5 === 0);
+      if (run.boss) { assert.equal(run.boss === 'dragon', run.round % 15 === 0); if (run.boss !== 'dragon') { assert.ok(!met.includes(run.boss)); met.push(run.boss); } }
     }
   }
 });
@@ -125,7 +126,7 @@ for (const mode of ['galeria', 'papelera']) test('equilibrio ' + mode, t => {
   t.diagnostic('ronda final p10/p50/p90: ' + [.1, .5, .9].map(p => q(p).round) + ' · fotos p50: ' + (q(.5).deleted + q(.5).kept));
   const early = r.filter(x => x.round > 2).length / r.length;
   t.diagnostic(`pasan la ronda 2: ${Math.round(early * 100)} % · caen sin corazones: ${Math.round(r.filter(E.dead).length / 5)} %`);
-  assert.ok(early >= 0.9, 'el principio tiene que ser amable'); assert.ok(q(.5).round >= 4 && q(.5).round <= 10); assert.ok(q(1).round < 30);
+  assert.ok(early >= 0.75, 'el principio no puede ser un muro'); assert.ok(q(.5).round >= 3 && q(.5).round <= 8); assert.ok(q(1).round < 30);
 });
 
 const fight = (boss, target) => { const run = E.newRun(4); run.boss = boss; run.target = target; run.streak = 0; return run; };
@@ -154,19 +155,22 @@ test('equilibrio entre jefes', t => {
     for (let i = 0; i < 600; i++) {
       const run = E.newRun(i + 1);
       for (let k = 0; k < 2; k++) { const o = E.offer(run); E.buy(run, o[Math.floor(E.rand(run) * o.length)]); }
-      run.streak = 12; run.round = 5;
+      run.streak = 12; run.round = 4;
       // fuerza al jefe elegido dejándolo como único disponible
       run.met = Object.keys(E.BOSSES).filter(x => x !== b && x !== 'dragon');
       const need = E.BOSSES[b].needs; if (need && !E.lv(run, need)) E.buy(run, need);
       E.startRound(run); assert.equal(run.boss, b);
       const pool = photos(60);
-      while (!E.roundOver(run)) { if (E.rand(run) < 0.1 * 4.5 / E.windowFor(run, 1)) E.attack(run); E.play(run, E.draw(run, pool), []); }
+      for (let clock = 0; !E.roundOver(run);) {
+        for (clock += 1.5 + 2 * E.rand(run); clock > E.windowFor(run) && !E.dead(run); clock -= E.windowFor(run)) E.attack(run);
+        if (!E.dead(run)) E.play(run, E.draw(run, pool), [], E.rand(run) < 0.3);
+      }
       w += E.won(run);
     }
     rate[b] = Math.round(w / 6);
   }
   t.diagnostic('victorias %: ' + JSON.stringify(rate));
-  for (const [b, v] of Object.entries(rate)) assert.ok(v >= 35 && v <= 97, `${b}: ${v} %`);
+  for (const [b, v] of Object.entries(rate)) assert.ok(v >= 15 && v <= 92, `${b}: ${v} %`);
 });
 
 test('emboscada: pausa la ronda, no la pierde y como mucho una por ronda', () => {

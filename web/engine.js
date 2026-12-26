@@ -120,11 +120,11 @@ export function startRound(run) {
   // Entre rondas recuperas un corazón; tras un jefe, todos.
   run.hp = run.hp === undefined || (run.boss && run.boss !== 'foto') ? maxHearts(run) : Math.min(maxHearts(run), run.hp + 1);
   run.round++;
-  // Un jefe cada 3 rondas, sin repetir en toda la partida mientras queden; cada 9, el Dragón.
+  // Un jefe cada 5 rondas, sin repetir en toda la partida mientras queden; cada 15, el Dragón.
   const met = (run.met ||= []);
   const free = Object.keys(BOSSES).filter(b => b !== 'dragon' && !met.includes(b) && (!BOSSES[b].needs || lv(run, BOSSES[b].needs)));
   if (free.length < 2) met.splice(0, met.length - 1);
-  run.boss = run.round % 9 === 0 ? 'dragon' : run.round % 3 === 0
+  run.boss = run.round % 15 === 0 ? 'dragon' : run.round % 5 === 0
     ? pick(run, free) : null;
   if (run.boss && run.boss !== 'dragon') met.push(run.boss);
   const kinds = Object.keys(MINIONS).filter(k => k !== run.minion);
@@ -140,18 +140,20 @@ export function startRound(run) {
 }
 
 export function goal(round, boss, mode) {
-  const g = (mode === 'papelera' ? 175 * 1.28 ** (round - 1) : 90 * 1.22 ** (round - 1)) * (BOSSES[boss]?.life || 1) * (boss && boss !== 'foto' ? 0.9 : 1);
+  const g = (mode === 'papelera' ? 175 * 1.28 ** (round - 1) : 90 * 1.22 ** (round - 1)) * (BOSSES[boss]?.life || 1) * (boss && boss !== 'foto' ? 1.2 : 1);
   const unit = g < 1000 ? 5 : g < 10000 ? 50 : 500;
   return Math.round(g / unit) * unit;
 }
 
-// Segundos para decidir antes de que el enemigo ataque. Cada ronda aprietan un poco más.
-export function windowFor(run, photos) {
-  const base = Math.max(4, 7.5 - 0.3 * (run.round - 1)) + 1.5 * lv(run, 'time');
-  const s = base * (1 + 0.35 * (photos - 1)) * (lv(run, 'calm') ? 1.6 : 1);
+// Cada cuántos segundos ataca el enemigo. El contador no se reinicia al golpear: hay que ir deprisa.
+export function windowFor(run) {
+  const base = Math.max(9, 13 - 0.3 * (run.round - 1)) + 1.5 * lv(run, 'time');
+  const s = base * (run.mode === 'papelera' ? 1.4 : 1) * (lv(run, 'calm') ? 1.5 : 1) * (run.boss && run.boss !== 'foto' ? 0.85 : 1);
   if (rule(run) === FIERA) return s * 0.7;
-  return s * ({ campanero: 0.6, dragon: 0.75, lobo: Math.max(0.5, 1 - 0.05 * run.done) }[run.boss] || 1);
+  return s * ({ campanero: 0.65, dragon: 0.8, lobo: Math.max(0.6, 1 - 0.04 * run.done) }[run.boss] || 1);
 }
+// Decidir antes de estos segundos pega más fuerte.
+export const quickFor = photos => 2 * (1 + 0.35 * (photos - 1));
 // El enemigo golpea: el escudo lo para; si no, pierdes un corazón y media racha.
 export function attack(run) {
   if (run.shields > 0) { run.shields--; return 'shield'; }
@@ -232,7 +234,7 @@ export function play(run, photos, deletedPhotos, quick = false) {
   const echo = every > 0 && run.done % every === 0;
   const pass = guard(run);
   const combo = run.streak % 5 === 0; // cada 5 seguidas, un golpe de racha
-  const pts = Math.round(chips * m * pass * (quick ? 1.25 : 1) * (combo ? 2 : 1) * (crit ? 3 : 1) * (echo ? 2 : 1) * 1.5 ** lv(run, 'gold'));
+  const pts = Math.round(chips * m * pass * (quick ? 1.5 : 1) * (combo ? 2 : 1) * (crit ? 3 : 1) * (echo ? 2 : 1) * 1.5 ** lv(run, 'gold'));
   run.score += pts;
   run.total += pts;
   let healed = 0, revived = false;
@@ -249,8 +251,8 @@ export function play(run, photos, deletedPhotos, quick = false) {
 }
 
 export const dead = run => run.hp <= 0;
-// El mercader no sale siempre: tras la primera ronda y al vencer a cada jefe.
-export const merchant = run => run.round === 1 || run.round % 3 === 0;
+// El mercader no sale siempre: tras las rondas 1 y 3, y al vencer a cada jefe.
+export const merchant = run => run.round === 1 || run.round === 3 || run.round % 5 === 0;
 export const roundOver = run => dead(run) || run.done >= run.cards || won(run); // un enemigo sin vida acaba la ronda
 export const won = run => run.score >= run.target;
 

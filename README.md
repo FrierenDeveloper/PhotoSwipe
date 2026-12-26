@@ -9,10 +9,13 @@ con cada foto que decides.
   donde se borran para siempre o se recuperan, y tocar una foto del grupo la salva.
 - **Las parecidas, juntas.** Copias, ráfagas y tomas de la misma escena salen seguidas y con una tira
   para compararlas, pero cada una se decide por separado.
-- **Jefes que estorban.** Algunos difuminan, tiñen, tapan o mueven un poco la foto; con el dedo encima se ve limpia.
-- **Reliquias con medida.** El mercader sale tras la primera ronda y después al vencer a cada jefe.
-- **Cada ronda es un combate.** Tienes corazones y el enemigo ataca si tardas; con el dedo sobre la carta
-  espera, y tras dos golpes sin respuesta el juego se pausa. Decidir rápido y encadenar rachas pega más fuerte.
+- **Revancha.** Si un jefe te gana, puedes repetirlo con las mismas fotos en el mismo orden. El precio: lo que
+  borres desde ahí hasta el final de la partida se elimina para siempre, sin papelera (tras revisarlo y confirmarlo).
+- **Jefes que estorban.** Algunos difuminan, tiñen, tapan o mueven un poco la foto; con el dedo encima se ve limpia (el enemigo no espera).
+- **Reliquias con medida.** El mercader sale tras la primera ronda y la tercera, y después al vencer a cada jefe (cada 5 rondas).
+- **Cada ronda es un combate.** Tienes corazones y el enemigo ataca cada pocos segundos: su contador no se
+  reinicia al golpear. Decidir en menos de dos segundos y encadenar rachas pega más fuerte. Si no decides nada
+  durante dos ataques, el juego se pausa.
 - **Emboscadas.** Al borrar una foto puede salir de ella un rival: la app reconoce un perro, una planta, una
   persona, un coche… y lo convierte en un personaje en pixel art con los colores de la foto. El reconocedor
   va dentro de la app (`web/vision`) y funciona sin conexión.

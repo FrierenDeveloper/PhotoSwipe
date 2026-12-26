@@ -19,6 +19,7 @@ const sources = native ? { gallery: native, trash: nativeTrash } : sample;
 let src, all = [], byId = new Map(), pool = [], run = null, cur = null, next = null;
 let kept = new Set(), marked = new Set(), stats = {}, history = [], seen = new Map();
 let halt = () => {}; // para el cálculo de parecidas
+let doom = new Set(), revenge = null; // lo marcado en una revancha no pasa por la papelera
 let cut = false, heat = 0, heatMax = 1, screen = 'home', cardEl = null, nextEl = null, busy = false;
 
 const key = () => 'photoswipe.' + src.kind;
@@ -27,6 +28,7 @@ function load() {
   try { s = JSON.parse(store.get(key())) || {}; } catch {}
   kept = new Set((s.kept || []).filter(id => byId.has(id)));
   marked = new Set((s.marked || []).filter(id => byId.has(id)));
+  doom = new Set((s.doom || []).filter(id => marked.has(id))); revenge = s.revenge || null;
   stats = { best: 0, round: 0, freed: 0, gone: 0, ...s.stats };
   cut = !!s.playing && Date.now() - s.at < 6e5; // se cerró a media partida hace poco
   run = s.run?.mode && (!s.run.boss || E.foe(s.run)) ? s.run : null;
@@ -34,7 +36,7 @@ function load() {
   if (run) for (const id in run.ups) if (!E.UP[id]) delete run.ups[id]; // mejoras de versiones anteriores
 }
 function save() {
-  store.set(key(), JSON.stringify({ kept: [...kept], marked: [...marked], stats, run, playing: /game|boss|shop/.test(screen), at: Date.now() }));
+  store.set(key(), JSON.stringify({ kept: [...kept], marked: [...marked], doom: [...doom], revenge, stats, run, playing: /game|boss|shop/.test(screen), at: Date.now() }));
   store.set('photoswipe.last', src.trash ? 'trash' : 'gallery');
 }
 let muted = store.get('photoswipe.mute') === '1';
@@ -95,6 +97,7 @@ async function home() {
     const left = fresh().length;
     if (left) b.prepend(btn(run ? `Seguir en la ronda ${run.round}` : 'Jugar', () => run ? resume() : begin()));
     if (pending()) b.append(btn(reviewText(), review, true));
+    if (revenge && !run) b.append(rematchButton());
     if (!left && kept.size && !src.trash) b.append(btn('Repasar las guardadas', () => { kept.clear(); run = null; save(); begin(); }, true));
     note.textContent = !all.length ? (src.trash ? 'La papelera está vacía.' : 'No hay fotos aquí.') : !left ? 'Ya has pasado por todas las fotos.' :
       (src.trash ? `Hay ${fotos(left)} en la papelera.` : `Quedan ${fotos(left)} por ver.`) + (stats.best ? ` Récord: ${num(stats.best)} puntos.` : '') + (stats.freed ? ` Liberado: ${mb(stats.freed)}.` : '');
@@ -127,8 +130,31 @@ addEventListener('resize', () => { if (land) travel(land, true); });
 
 /* ---------- Partida ---------- */
 function begin() {
+  revenge = null;
   run = E.newRun((Math.random() * 2 ** 31) | 0, src.trash ? 'papelera' : 'galeria');
   resume();
+}
+// Revancha: el mismo jefe con las mismas fotos en el mismo orden. A cambio, lo que se borre
+// desde ese momento hasta el final de la partida no va a la papelera.
+function rematch() {
+  const v = revenge; revenge = null;
+  run = JSON.parse(v.run); run.permanent = true;
+  history = []; cur = next = nextEl = null;
+  const first = v.ids.map(id => byId.get(id)).filter(Boolean), again = new Set(v.ids);
+  first.forEach(p => { marked.delete(p.id); kept.delete(p.id); doom.delete(p.id); });
+  pool = [...first, ...E.shuffle({ rs: run.seed }, fresh().filter(p => !again.has(p.id)))];
+  $('keep').ariaLabel = src.trash ? 'Recuperar' : 'Guardar';
+  enter();
+}
+function rematchButton() {
+  let sure = false;
+  const boss = E.BOSSES[JSON.parse(revenge.run).boss].name;
+  const b = btn(`Revancha contra ${boss}`, () => {
+    if (sure) return rematch();
+    sure = true; b.textContent = 'Sí: lo que borre será para siempre';
+    toast('Mismas fotos y mismo orden. En esta partida, lo que borres no irá a la papelera: no se podrá recuperar.', 6000);
+  }, true);
+  return b;
 }
 function resume() {
   history = []; cur = next = nextEl = null;
@@ -156,6 +182,8 @@ function meet() { // presentación del jefe, con el reloj parado
   const f = E.BOSSES[run.boss];
   show('boss');
   travel(landOf(run.round));
+  // El orden de las fotos antes de empezar, por si hay revancha.
+  revenge = { run: JSON.stringify(run), ids: pool.slice(0, 200).map(p => p.id) };
   save();
   paint($('bossSprite'), run.boss);
   $('bossName').textContent = f.name; $('bossRule').textContent = `${f.d}${HEXES[run.boss] ? `\n${HEXES[run.boss]} Deja el dedo encima para verla limpia.` : ''}\nVida ${num(run.target)}, ${run.cards} cartas`;
@@ -181,10 +209,10 @@ function hitEnemy(r, del, x) {
 function intro() {
   if (run) travel(landOf(run.round));
   if (screen !== 'game') return; // sin fotos, deal() ya ha terminado la partida
-  $('roundName').textContent = `Ronda ${run.round}`;
+  $('roundName').textContent = `Ronda ${run.round}${run.permanent ? ' · sin papelera' : ''}`;
   paint($('me'), 'cronista'); $('me').className = 'sprite';
   $('foe').className = 'sprite arrive'; paint($('foe'), 'enemy'); $('foeName').textContent = E.foe(run).name.replace(/^(El|La) /, '');
-  missed = 0; hud();
+  missed = 0; arm(); hud();
   if (!run.boss) { toast(`¡${E.foe(run).name} te corta el paso!`, 1500); sfx.roar(); }
   heat += 1.6; // la entrada no cuenta para el ataque
 }
@@ -192,7 +220,7 @@ function banner(text) { document.querySelector('.banner')?.remove(); const n = e
 function flash(color) { const n = $('flash'); n.dataset.c = color; again(n, 'on'); }
 
 // El enemigo ha cargado su golpe.
-let held = false, missed = 0; // dedo sobre la carta: el enemigo espera. Dos golpes sin responder: pausa.
+let missed = 0, shownAt = 0; // dos golpes sin decidir nada: pausa.
 function strikeBack() {
   const c = E.attack(run), foe = $('foe'); arm(); save();
   foe.classList.remove('windup', 'hurt', 'block', 'arrive'); again(foe, 'strike'); sfx.roar();
@@ -203,7 +231,7 @@ function strikeBack() {
     if (c === 'shield') { again($('me'), 'block'); sfx.clank(); banner('¡Escudo!'); return; }
     again($('me'), 'hurt'); again($('table'), 'shake'); flash('red'); sfx.cool(); buzz(150);
     banner(c === 'heal' ? '¡Le crece otra cabeza!' : '¡Te han dado!');
-    if (E.dead(run)) { busy = true; heat = Infinity; setTimeout(() => { busy = false; finish(false); }, 900); }
+    if (E.dead(run)) { busy = true; setTimeout(() => { busy = false; finish(false); }, 900); }
   }, 260);
   if (++missed >= 2) { paused = true; toast('En pausa. Decide una foto para seguir', 4000); }
 }
@@ -226,9 +254,9 @@ function deal() {
   }
   else { ready?.remove(); cardEl = build(cur); $('deck').prepend(cardEl); }
   if (nextEl) $('deck').prepend(nextEl);
-  hex(); arm(); hud(); scout();
+  shownAt = performance.now(); hex(); hud(); scout();
 }
-function arm() { heatMax = heat = E.windowFor(run, cur.length); }
+function arm() { heatMax = heat = E.windowFor(run); }
 
 function build(photos, behind) {
   const c = el('div', 'card' + (behind ? ' next' : '')), n = photos.length;
@@ -249,7 +277,7 @@ function build(photos, behind) {
   const cap = el('div', 'cap');
   cap.append(el('span', '', n > 1 ? `${n} fotos. Toca para salvar` : new Date(photos[0].date).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })),
     el('span', '', mb(photos.reduce((s, p) => s + p.size, 0))));
-  c.append(cap, el('div', 'stamp d', 'Borrar'), el('div', 'stamp k', src.trash ? 'Recuperar' : 'Guardar'));
+  c.append(cap, el('div', 'stamp d', run.permanent ? 'Para siempre' : 'Borrar'), el('div', 'stamp k', src.trash ? 'Recuperar' : 'Guardar'));
   c.querySelectorAll('.stamp').forEach(s => { s.ariaHidden = 'true'; }); // ya están los botones
   drag(c);
   return c;
@@ -269,9 +297,9 @@ function strip(c, p) {
     im.alt = ''; src.url(q, 160).then(u => { im.src = u; }, () => {}); b.append(im); row.append(b);
     if (q === p) continue;
     let peek;
-    const end = () => { peek?.remove(); peek = null; held = false; };
+    const end = () => { peek?.remove(); peek = null; };
     b.onpointerdown = e => {
-      e.stopPropagation(); end(); held = true;
+      e.stopPropagation(); end();
       peek = el('div', 'peek'); const g = el('img'); g.alt = ''; peek.append(g, el('div', 'tag', 'Comparando')); big.append(peek);
       src.url(q, 1080).then(u => { g.src = u; }, () => {});
       try { b.setPointerCapture(e.pointerId); } catch {}
@@ -294,14 +322,14 @@ function drag(c) {
   c.onpointerdown = e => {
     if (c !== cardEl || busy || s) return;
     s = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, tile: e.target.closest('.tile') };
-    held = true; paused = false; missed = 0; c.classList.add('holding');
+    paused = false; missed = 0; c.classList.add('holding');
     c.classList.remove('back');
     try { c.setPointerCapture(e.pointerId); } catch {}
   };
   c.onpointermove = e => { if (s?.id === e.pointerId) pose(c, e.clientX - s.x, (e.clientY - s.y) * .6); };
   c.onpointerup = e => {
     if (s?.id !== e.pointerId) return;
-    held = false; c.classList.remove('holding');
+    c.classList.remove('holding');
     const dx = e.clientX - s.x, dy = e.clientY - s.y, dt = e.timeStamp - s.t, tile = s.tile; s = null;
     if (c !== cardEl) return;
     if (Math.hypot(dx, dy) < 9) { pose(c, 0, 0); if (tile) tap(c, tile); return; }
@@ -309,7 +337,7 @@ function drag(c) {
     if (Math.abs(dx) > Math.min(110, c.offsetWidth * .3) || flick) return decide(dx < 0);
     c.classList.add('back'); pose(c, 0, 0);
   };
-  c.onpointercancel = e => { if (s?.id === e.pointerId) { s = null; held = false; c.classList.remove('holding'); c.classList.add('back'); pose(c, 0, 0); } };
+  c.onpointercancel = e => { if (s?.id === e.pointerId) { s = null; c.classList.remove('holding'); c.classList.add('back'); pose(c, 0, 0); } };
 }
 function tap(c, tile) {
   if (c.photos.length === 1) return tile.classList.toggle('fit');
@@ -323,8 +351,8 @@ function decide(del) {
   const c = cardEl, gone = del ? cur.filter(p => !c.saved.has(p.id)) : [], stay = cur.filter(p => !gone.includes(p));
   const prey = E.canAmbush(run) && gone.find(p => preys.get(p.id));
   history.push({ run: JSON.stringify(run), photos: cur });
-  gone.forEach(p => marked.add(p.id)); stay.forEach(p => kept.add(p.id));
-  const r = E.play(run, cur, gone, heat > heatMax * .65), x = c.x || (del ? -40 : 40), b = $('deck').getBoundingClientRect(), hot = r.crit || r.echo, fought = run.boss;
+  gone.forEach(p => { marked.add(p.id); if (run.permanent) doom.add(p.id); }); stay.forEach(p => kept.add(p.id));
+  const r = E.play(run, cur, gone, performance.now() - shownAt < E.quickFor(cur.length) * 1000), x = c.x || (del ? -40 : 40), b = $('deck').getBoundingClientRect(), hot = r.crit || r.echo, fought = run.boss;
   if (prey && !E.roundOver(run) && (next || pool.length)) return spring(c, prey);
 
   c.classList.add('fly');
@@ -333,14 +361,14 @@ function decide(del) {
   sparks(b.left + b.width / 2 + x, b.top + b.height / 2, Math.min(10 + run.streak * 2 + (hot ? 40 : 0), 80), del ? ['#ffd23f', '#ff6a5a', '#fff6ec'] : ['#7be0c3', '#fff6ec', '#ffd23f'], hot ? 1.5 : 1);
   sfx[del ? 'del' : 'keep'](run.streak); if (r.crit) sfx.crit();
   buzz(hot ? 45 : 14);
-  missed = 0; paused = false; held = false;
+  missed = 0; paused = false;
   hitEnemy(r, del, x);
   if (r.combo) banner(`¡Golpe de racha ×${run.streak}!`);
   again($('multText'), 'bump');
 
   cur = next; next = null; save();
   if (run.boss === 'foto' && (E.roundOver(run) || (!cur && !pool.length))) {
-    hud(); busy = true; heat = Infinity;
+    hud(); busy = true;
     setTimeout(() => {
       busy = false; if (screen !== 'game') return;
       const w = E.foe(run).name, { beaten, prize } = E.endAmbush(run);
@@ -349,7 +377,7 @@ function decide(del) {
       if (beaten) sfx.win();
       if (E.roundOver(run) || (!cur && !pool.length)) finish(!E.roundOver(run)); else { deal(); heat += 1.9; }
     }, 1000);
-  } else if (E.roundOver(run) || (!cur && !pool.length)) { hud(); busy = true; heat = Infinity; setTimeout(() => { busy = false; finish(!E.roundOver(run)); }, run.boss ? 1400 : 750); }
+  } else if (E.roundOver(run) || (!cur && !pool.length)) { hud(); busy = true; setTimeout(() => { busy = false; finish(!E.roundOver(run)); }, run.boss ? 1400 : 750); }
   else deal();
 }
 
@@ -390,7 +418,7 @@ async function look(w, p) {
 async function spring(c, photo) {
   const prey = preys.get(photo.id), tile = c.querySelectorAll('.tile')[c.photos.indexOf(photo)], mine = run;
   E.ambush(run, { kind: prey.kind, colors: prey.colors });
-  cur = next; next = null; busy = true; heat = Infinity; save();
+  cur = next; next = null; busy = true; save();
   c.classList.add('back'); pose(c, 0, 0); buzz(20);
   await new Promise(r => setTimeout(r, 160));
   const ok = () => screen === 'game' && run === mine;
@@ -405,7 +433,7 @@ async function spring(c, photo) {
   }
   busy = false; c.remove();
   if (!ok()) return;
-  again($('table'), 'shake'); deal(); heat += 2.6;
+  again($('table'), 'shake'); deal(); arm(); heat += 2.6;
   toast(`¡${E.foe(run).name}! ${E.foe(run).d}`, 2200);
 }
 
@@ -415,7 +443,7 @@ function undo() {
   giveBack();
   const hp = run.hp;
   run = JSON.parse(h.run); cur = h.photos; run.hp = Math.min(run.hp, hp); // deshacer no devuelve corazones
-  cur.forEach(p => { marked.delete(p.id); kept.delete(p.id); });
+  cur.forEach(p => { marked.delete(p.id); kept.delete(p.id); doom.delete(p.id); });
   save(); deal();
 }
 function bomb() {
@@ -445,11 +473,11 @@ let last = 0;
 function loop(t) {
   const dt = Math.min((t - last) / 1000, .1); last = t;
   if (screen === 'game' && cur && !busy && run?.hp > 0) {
-    if (!held && !paused && heat !== Infinity) {
+    if (!paused) {
       heat -= dt;
       if (heat <= 0) strikeBack();
     }
-    const f = heat === Infinity ? 0 : Math.max(0, Math.min(1 - heat / heatMax, 1)); // se llena: viene el golpe
+    const f = Math.max(0, Math.min(1 - heat / heatMax, 1)); // se llena: viene el golpe
     $('heat').style.transform = `scaleX(${f})`; $('heat').classList.toggle('low', f > .7);
     $('foe').classList.toggle('windup', f > .75);
   }
@@ -461,6 +489,7 @@ function finish(empty) {
   giveBack(); history = [];
   stats.best = Math.max(stats.best, run.total); stats.round = Math.max(stats.round, run.round);
   if (empty || !E.won(run)) return over(empty);
+  if (run.boss) revenge = null; // jefe vencido: ya no hay revancha
   sfx.win(); buzz(60); sparks(innerWidth / 2, innerHeight * .3, 90, ['#ffd23f', '#fff6ec', '#7be0c3'], 1.6);
   if (run.boss) run.rerolls++;
   if (!E.merchant(run)) return nextRound();
@@ -484,7 +513,7 @@ function shop() {
 function nextRound() { delete run.offer; E.startRound(run); save(); enter(); }
 
 function over(empty) {
-  const r = run; run = null; save(); show('over');
+  const r = run; run = null; if (empty || !E.BOSSES[r.boss]) revenge = null; save(); show('over');
   if (empty) { sfx.win(); sparks(innerWidth / 2, innerHeight * .3, 120, ['#ffd23f', '#fff6ec', '#7be0c3'], 1.8); } else { sfx.lose(); buzz(80); }
   $('overTitle').textContent = empty ? (src.trash ? 'Papelera al día' : 'Galería al día') : E.BOSSES[r.boss] ? E.BOSSES[r.boss].win : `Hasta la ronda ${r.round}`;
   $('victor').hidden = empty || !E.BOSSES[r.boss]; if (!$('victor').hidden) paint($('victor'), r.boss);
@@ -492,7 +521,8 @@ function over(empty) {
   $('overStats').replaceChildren(...[['Puntos', num(r.total) + (r.total >= stats.best && r.total ? ' ★' : '')], ['Mejor racha', r.bestStreak], ['Para borrar', num(r.deleted)], ['Ocupan', mb(r.bytes)]].map(([a, b]) => { const d = el('div'); d.append(el('dt', '', a), el('dd', '', b)); return d; }));
   $('overBtns').replaceChildren(...[
     pending() && btn(reviewText(), review),
-    fresh().length && btn('Otra partida', begin, !!pending()),
+    revenge && rematchButton(),
+    fresh().length && btn('Otra partida', begin, !!pending() || !!revenge),
   ].filter(Boolean));
   const h = el('button', 'ghost', 'Inicio'); h.onclick = home; $('overBtns').append(h);
 }
@@ -508,41 +538,52 @@ function review() {
   }), { root: $('review'), rootMargin: '300px' });
   $('grid').replaceChildren(...[...marked].map(id => {
     const p = byId.get(id), b = el('button'), im = el('img'); im.alt = p.name || ''; b.p = p; b.append(im);
-    b.onclick = () => { safe.has(id) ? safe.delete(id) : safe.add(id); b.classList.toggle('safe'); b.ariaPressed = safe.has(id); sure = false; dock(); };
+    b.onclick = () => { safe.has(id) ? safe.delete(id) : safe.add(id); b.classList.toggle('safe', safe.has(id)); b.ariaPressed = safe.has(id); sure = false; dock(); };
+    if (doom.has(id)) b.className = 'doom';
     eye.observe(b); return b;
   }));
   dock();
 }
 const back = () => kept.size + safe.size;
 const doomed = () => [...marked].filter(id => !safe.has(id)).map(id => byId.get(id));
+const forGood = d => src.forever ? d : d.filter(p => doom.has(p.id)); // lo que no se podrá recuperar
 function dock() {
   const d = doomed();
+  const gone = forGood(d).length;
   $('commit').disabled = false;
   $('commit').textContent = !d.length ? (src.trash ? `Recuperar ${fotos(back())}` : 'Salvarlas todas') : sure ? 'Sí, borrar para siempre' : `Borrar ${fotos(d.length)}${src.forever ? ' para siempre' : ''} (${mb(d.reduce((s, p) => s + p.size, 0))})`;
   $('reviewNote').textContent = (src.trash ? (d.length ? 'Lo que borres aquí no se puede recuperar. ' : '') + (back() ? `${fotos(back())} ${back() === 1 ? 'vuelve' : 'vuelven'} a la galería.` : '')
-    : src.kind === 'carpeta' ? 'Se borran del disco para siempre, sin papelera.' : 'Van a la papelera, donde puedes recuperarlas durante 30 días.') + (src.demo ? ' Son fotos de muestra.' : '');
+    : src.kind === 'carpeta' ? 'Se borran del disco para siempre, sin papelera.' : gone ? `${fotos(gone)} de la revancha (en rojo) se ${gone === 1 ? 'borra' : 'borran'} para siempre.${d.length > gone ? ' El resto va a la papelera.' : ''}` : 'Van a la papelera, donde puedes recuperarlas durante 30 días.') + (src.demo ? ' Son fotos de muestra.' : '');
 }
 $('commit').onclick = async () => {
   const d = doomed();
-  if (d.length && src.forever && !sure) { sure = true; return dock(); }
+  const hard = forGood(d);
+  if (hard.length && !sure) { sure = true; return dock(); }
   $('commit').disabled = true;
-  const done = d.length ? await src.remove(d) : [];
+  // Android pide confirmación por separado para borrar del todo y para mandar a la papelera.
+  let done = [];
+  if (src.forever) done = d.length ? await src.remove(d) : [];
+  else {
+    const soft = d.filter(p => !doom.has(p.id));
+    if (hard.length) done = await src.erase(hard);
+    if (soft.length && (!hard.length || done.length)) done = done.concat(await src.remove(soft));
+  }
   // Solo se salvan las rescatadas si se ha seguido adelante.
   if (d.length && !done.length) { toast('No se ha borrado nada', 2000); return dock(); }
-  safe.forEach(id => { marked.delete(id); kept.add(id); });
+  safe.forEach(id => { marked.delete(id); doom.delete(id); kept.add(id); });
   forget(done);
   const freed = done.reduce((s, p) => s + p.size, 0);
-  if (src.forever && !src.demo) stats.freed += freed; // en la galería solo cambia de sitio
+  if (!src.demo) stats.freed += forGood(done).reduce((s, p) => s + p.size, 0); // en la galería solo cambia de sitio
   stats.gone += done.length; save();
   let saved = [];
   if (src.trash && kept.size) { saved = await src.restore([...kept].map(id => byId.get(id))); forget(saved); keepInGallery(saved); save(); }
-  if (done.length) { sfx.win(); buzz(90); sparks(innerWidth / 2, innerHeight * .4, 140, ['#ffd23f', '#fff6ec', '#ff6a5a'], 2); toast(src.forever ? `${fotos(done.length)} fuera. ${mb(freed)} menos` : `${fotos(done.length)} a la papelera`, 2600); }
+  if (done.length) { sfx.win(); buzz(90); sparks(innerWidth / 2, innerHeight * .4, 140, ['#ffd23f', '#fff6ec', '#ff6a5a'], 2); toast(src.forever || hard.length ? `${fotos(done.length)} fuera. ${mb(freed)} menos` : `${fotos(done.length)} a la papelera`, 2600); }
   else if (saved.length) { sfx.pick(); toast(`${fotos(saved.length)} de vuelta en la galería`, 2200); }
   pending() ? review() : home();
 };
 function forget(photos) {
   const ids = new Set(photos.map(p => p.id));
-  ids.forEach(id => { marked.delete(id); kept.delete(id); byId.delete(id); });
+  ids.forEach(id => { marked.delete(id); kept.delete(id); doom.delete(id); byId.delete(id); });
   all = all.filter(p => !ids.has(p.id));
 }
 // Lo recuperado cuenta como guardado: la galería no vuelve a preguntar por ello.

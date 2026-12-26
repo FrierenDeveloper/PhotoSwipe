@@ -34,6 +34,7 @@ const gallery = {
   },
   url: async (p, w = 1080) => `/photo/${p.id}?w=${w}`,
   remove: photos => batches(photos, 'trash'),
+  erase: photos => batches(photos, 'erase'), // sin papelera: solo lo marcado en una revancha
 };
 export const native = window.Native ? gallery : null;
 export const nativeTrash = window.Native ? {
@@ -191,7 +192,8 @@ export function demo() {
     },
   };
   return {
-    gallery: { ...base, kind: 'muestra', list: async () => photos.filter(p => !inTrash.has(p.id) && !gone.has(p.id)), remove: async l => { l.forEach(p => inTrash.add(p.id)); return l; } },
+    gallery: { ...base, kind: 'muestra', list: async () => photos.filter(p => !inTrash.has(p.id) && !gone.has(p.id)), remove: async l => { l.forEach(p => inTrash.add(p.id)); return l; },
+      erase: async l => { l.forEach(p => gone.add(p.id)); return l; } },
     trash: { ...base, kind: 'muestra-papelera', trash: true, forever: true, list: async () => photos.filter(p => inTrash.has(p.id)),
       remove: async l => { l.forEach(p => { inTrash.delete(p.id); gone.add(p.id); }); return l; },
       restore: async l => { l.forEach(p => inTrash.delete(p.id)); return l; } },
