@@ -28,7 +28,7 @@ function load() {
   run = s.run?.mode && (!s.run.boss || E.BOSSES[s.run.boss]) ? s.run : null;
 }
 function save() {
-  store.set(key(), JSON.stringify({ kept: [...kept], marked: [...marked], stats, run, playing: screen === 'game', at: Date.now() }));
+  store.set(key(), JSON.stringify({ kept: [...kept], marked: [...marked], stats, run, playing: /game|boss|shop/.test(screen), at: Date.now() }));
   store.set('photoswipe.last', src.trash ? 'trash' : 'gallery');
 }
 let muted = store.get('photoswipe.mute') === '1';
@@ -124,18 +124,19 @@ function resume() {
 }
 function enter() {
   if (run.boss && !run.done) return meet();
-  show('game'); deal(); intro();
+  show('game'); save(); deal(); intro();
 }
 const paint = (node, id) => { node.style.backgroundImage = `url(${sprite(id).url})`; };
 function meet() { // presentación del jefe, con el reloj parado
   const f = E.BOSSES[run.boss];
   show('boss');
   travel(landOf(run.round));
+  save();
   paint($('bossSprite'), run.boss);
   $('bossName').textContent = f.name; $('bossRule').textContent = `${f.d}\nVida ${num(run.target)}, ${run.cards} cartas`;
   sfx.roar(); buzz(70);
 }
-$('fight').onclick = () => { show('game'); deal(); intro(); };
+$('fight').onclick = () => { show('game'); save(); deal(); intro(); };
 function hitBoss(r, del, x) {
   const foe = $('foe'), b = $('deck').getBoundingClientRect(), f = foe.getBoundingClientRect(), slain = E.won(run), cells = sprite(run.boss).cells;
   bolt({ x: b.left + b.width / 2 + x, y: b.top + b.height * .4 }, { x: f.left + f.width / 2, y: f.top + f.height / 2 }, del ? '#ff6a5a' : '#7be0c3', () => {

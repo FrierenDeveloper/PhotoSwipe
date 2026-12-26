@@ -53,6 +53,10 @@ def find(pattern, wait=40):
     print(subprocess.run(['adb', 'logcat', '-d', 'PhotoSwipe:V', 'chromium:V', 'AndroidRuntime:E', '*:S'], capture_output=True, text=True).stdout)
     sys.exit(f'No aparece {pattern!r}. En pantalla: {[s for s in seen if s]}')
 
+def visible(pattern):
+    adb('uiautomator', 'dump', '/sdcard/ui.xml')
+    return re.search(pattern, adb('cat', '/sdcard/ui.xml')) is not None
+
 def tap(pattern):
     x, y = find(pattern)
     adb('input', 'tap', str(x), str(y))
@@ -86,6 +90,11 @@ find(f'Quedan {n} fotos')
 tap('^Jugar$')
 time.sleep(2)
 tap('^Borrar$')
+if not visible('Quedan 9 cartas'):  # el emulador reinició Play Services justo al tocar: el toque no llegó
+    print('El toque no llegó; se repite')
+    find('Quedan 10 cartas')  # y aun así tiene que haber vuelto a la partida, no al inicio
+    tap('^Borrar$')
+    find('Quedan 9 cartas')
 
 # Android mata la app si Play Services se reinicia (el WebView usa su proveedor de fuentes).
 # Tiene que volver sola, a la misma partida y sin perder lo decidido.
