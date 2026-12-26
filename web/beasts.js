@@ -196,6 +196,12 @@ function cycle(g, C, P, motor) { // montura de dos ruedas con cabeza de caballo 
   for (const d of [-4, 1]) g.s(hx + d, hy - 4, hx + d - 2, hy - 9, 2, BONE); g.r(hx - 6, hy - 1, 3, 6, RED);
 }
 export const DRAWN = Object.keys(art);
+// Colores de los secuaces que defienden cada ronda.
+export const COLORS = {
+  perro: { a: '#a8703c', b: '#e8d4b8', c: '#4a3426' }, gato: { a: '#5a5266', b: '#b8b0c4' }, ave: { a: '#3c4460', b: '#8a90b0' },
+  vaca: { a: '#7a3a34', b: '#d8b49a', c: '#3a1c18' }, oveja: { a: '#c9c2b4', b: '#a89e8e', c: '#4a4240' }, planta: { a: '#c4408a', b: '#f0a0d0', leaf: '#4a8a3c' },
+  botella: { a: '#8a4fc4', b: '#ddd' }, silla: { a: '#8a5a34', b: '#5a3a9c' }, tele: { a: '#2f8a7a', b: '#ddd' }, caballo: { a: '#4a4650', b: '#c9c2b4' },
+};
 
 const cache = new Map();
 /** Hoja con las 9 posturas: { url, cells (primera postura), n }. */

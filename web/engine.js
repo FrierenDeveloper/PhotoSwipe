@@ -20,13 +20,14 @@ export const UPGRADES = [
   { id: 'base', name: 'Filo templado', max: 5, r: 'comun', kind: 'puntos', d: '+4 puntos por foto.' },
   { id: 'mult', name: 'Antorcha real', max: 5, r: 'comun', kind: 'puntos', d: '+0,5 al multiplicador.' },
   { id: 'step', name: 'Sangre caliente', max: 4, r: 'rara', kind: 'puntos', d: 'La racha sube el multiplicador más deprisa.' },
-  { id: 'time', name: 'Reloj de arena', max: 3, r: 'comun', kind: 'puntos', d: '+1,5 s antes de que se enfríe la racha.' },
+  { id: 'time', name: 'Reloj de arena', max: 3, r: 'comun', kind: 'puntos', d: 'El enemigo tarda 1,5 s más en atacar.' },
   { id: 'crit', name: 'Rayo divino', max: 4, r: 'rara', kind: 'puntos', d: '+15 % de probabilidad de puntuar triple.' },
-  { id: 'shield', name: 'Escudo de roble', max: 2, r: 'comun', kind: 'puntos', d: 'Salva la racha una vez por ronda.' },
+  { id: 'shield', name: 'Escudo de roble', max: 2, r: 'comun', kind: 'puntos', d: 'Para un golpe enemigo en cada ronda.' },
   { id: 'extra', name: 'Estandarte', max: 3, r: 'rara', kind: 'puntos', d: '+2 cartas por ronda.' },
   { id: 'echo', name: 'Laúd del bardo', max: 2, r: 'epica', kind: 'puntos', d: 'Cada 5 cartas, una puntúa doble. A nivel 2, cada 3.' },
   { id: 'gold', name: 'Corona de oro', max: 2, r: 'legendaria', kind: 'puntos', d: 'Todos los puntos ×1,5.' },
-  { id: 'calm', name: 'Santo Grial', max: 1, r: 'legendaria', kind: 'puntos', d: 'La racha ya no se enfría durante la ronda.' },
+  { id: 'calm', name: 'Santo Grial', max: 1, r: 'legendaria', kind: 'puntos', d: 'Los enemigos atacan mucho más despacio.' },
+  { id: 'vital', name: 'Poción de vida', max: 3, r: 'rara', kind: 'puntos', d: '+1 corazón y te cura del todo.' },
 ];
 export const UP = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
 
@@ -66,14 +67,20 @@ export const BEASTS = {
   coche: { name: 'Carro de Hierro', d: MAQUINA }, autobus: { name: 'Gran Carreta', d: MAQUINA }, tren: { name: 'Sierpe de Hierro', d: MAQUINA },
   moto: { name: 'Corcel de Hierro', d: MAQUINA }, bici: { name: 'Potro de Hierro', d: MAQUINA }, avion: { name: 'Grifo de Hierro', d: MAQUINA }, barco: { name: 'Navío Fantasma', d: MAQUINA },
 };
+// Cada ronda sin jefe la defiende un secuaz. No tiene truco: solo ataca.
+export const MINIONS = {
+  perro: 'Chucho Errante', gato: 'Michi Bandido', ave: 'Cuervo Ladrón', vaca: 'Toro Bravo', oveja: 'Carnero Terco',
+  planta: 'Mala Hierba', botella: 'Frasco Maldito', silla: 'Trono Gruñón', tele: 'Espejo Envidioso', caballo: 'Potro Salvaje',
+};
+export const maxHearts = run => 4 + lv(run, 'vital');
 const rule = run => run.boss === 'foto' ? BEASTS[run.wild.kind].d : '';
-export const foe = run => run.boss === 'foto' ? BEASTS[run.wild?.kind] : BOSSES[run.boss];
+export const foe = run => run.boss === 'foto' ? BEASTS[run.wild?.kind] : run.boss ? BOSSES[run.boss] : { name: MINIONS[run.minion] };
 /** ¿Puede salir un rival de la próxima foto? Uno por ronda como mucho, y nunca en una de jefe. */
 export const canAmbush = run => !run.boss && run.wildRound !== run.round && run.done > 0 && run.done < run.cards;
 export function ambush(run, wild) { // la ronda queda en pausa mientras dura
   run.back = { cards: run.cards, done: run.done, score: run.score, target: run.target };
   run.boss = 'foto'; run.wild = wild; run.wildRound = run.round;
-  Object.assign(run, { cards: 5, done: 0, score: 0, target: Math.max(20, Math.round(run.target * .7 / 5) * 5) });
+  Object.assign(run, { cards: 5, done: 0, score: 0, target: Math.max(20, Math.round(run.target * .55 / 5) * 5) });
 }
 export function endAmbush(run) {
   const beaten = won(run), prize = beaten ? Math.round(run.back.target * .15) : 0;
@@ -110,6 +117,8 @@ export function newRun(seed, mode = 'galeria') {
 }
 
 export function startRound(run) {
+  // Entre rondas recuperas un corazón; tras un jefe, todos.
+  run.hp = run.hp === undefined || (run.boss && run.boss !== 'foto') ? maxHearts(run) : Math.min(maxHearts(run), run.hp + 1);
   run.round++;
   // Un jefe cada 3 rondas, sin repetir en toda la partida mientras queden; cada 9, el Dragón.
   const met = (run.met ||= []);
@@ -118,6 +127,8 @@ export function startRound(run) {
   run.boss = run.round % 9 === 0 ? 'dragon' : run.round % 3 === 0
     ? pick(run, free) : null;
   if (run.boss && run.boss !== 'dragon') met.push(run.boss);
+  const kinds = Object.keys(MINIONS).filter(k => k !== run.minion);
+  run.minion = pick(run, kinds);
   run.revived = false;
   run.cards = 10 + 2 * lv(run, 'extra') + ({ verdugo: -2, golem: 2 }[run.boss] || 0);
   run.done = 0;
@@ -129,24 +140,26 @@ export function startRound(run) {
 }
 
 export function goal(round, boss, mode) {
-  const g = (mode === 'papelera' ? 140 * 1.34 ** (round - 1) : 75 * 1.25 ** (round - 1)) * (BOSSES[boss]?.life || 1);
+  const g = (mode === 'papelera' ? 175 * 1.35 ** (round - 1) : 90 * 1.27 ** (round - 1)) * (BOSSES[boss]?.life || 1) * (boss && boss !== 'foto' ? 0.9 : 1);
   const unit = g < 1000 ? 5 : g < 10000 ? 50 : 500;
   return Math.round(g / unit) * unit;
 }
 
-// Segundos para decidir antes de que la racha baje a la mitad.
+// Segundos para decidir antes de que el enemigo ataque. Cada ronda aprietan un poco más.
 export function windowFor(run, photos) {
-  if (lv(run, 'calm')) return Infinity;
-  const s = (4.5 + 1.5 * lv(run, 'time')) * (1 + 0.35 * (photos - 1));
+  const base = Math.max(4, 7.5 - 0.3 * (run.round - 1)) + 1.5 * lv(run, 'time');
+  const s = base * (1 + 0.35 * (photos - 1)) * (lv(run, 'calm') ? 1.6 : 1);
   if (rule(run) === FIERA) return s * 0.7;
-  return s * ({ campanero: 0.55, dragon: 0.75, lobo: Math.max(0.4, 1 - 0.06 * run.done) }[run.boss] || 1);
+  return s * ({ campanero: 0.6, dragon: 0.75, lobo: Math.max(0.5, 1 - 0.05 * run.done) }[run.boss] || 1);
 }
-export function cool(run) {
-  if (!run.streak) return 'none';
+// El enemigo golpea: el escudo lo para; si no, pierdes un corazón y media racha.
+export function attack(run) {
   if (run.shields > 0) { run.shields--; return 'shield'; }
+  run.hp ??= maxHearts(run);
+  run.hp = Math.max(run.boss === 'foto' ? 1 : 0, run.hp - 1); // una emboscada nunca acaba la partida
   run.streak = run.boss === 'minotauro' ? 0 : Math.floor(run.streak / 2);
   if (run.boss === 'hidra' && heal(run, 0.12)) return 'heal';
-  return 'cool';
+  return 'hit';
 }
 
 // Un jefe se cura quitándote puntos de la ronda (los del total de la partida no se tocan).
@@ -207,7 +220,7 @@ export function draw(run, pool, sheet = false, link = () => {}) {
 }
 
 // Guardar y borrar puntúan lo mismo: el juego nunca premia tirar una foto buena.
-export function play(run, photos, deletedPhotos) {
+export function play(run, photos, deletedPhotos, quick = false) {
   run.streak++;
   run.bestStreak = Math.max(run.bestStreak, run.streak);
   run.done++;
@@ -218,7 +231,8 @@ export function play(run, photos, deletedPhotos) {
   const every = [0, 5, 3][lv(run, 'echo')];
   const echo = every > 0 && run.done % every === 0;
   const pass = guard(run);
-  const pts = Math.round(chips * m * pass * (crit ? 3 : 1) * (echo ? 2 : 1) * 1.5 ** lv(run, 'gold'));
+  const combo = run.streak % 5 === 0; // cada 5 seguidas, un golpe de racha
+  const pts = Math.round(chips * m * pass * (quick ? 1.25 : 1) * (combo ? 2 : 1) * (crit ? 3 : 1) * (echo ? 2 : 1) * 1.5 ** lv(run, 'gold'));
   run.score += pts;
   run.total += pts;
   let healed = 0, revived = false;
@@ -231,10 +245,11 @@ export function play(run, photos, deletedPhotos) {
   run.kept += photos.length - deletedPhotos.length;
   run.bytes += deletedPhotos.reduce((s, p) => s + p.size, 0);
   if (lv(run, 'bomb')) run.charge = Math.min(run.charge + 1, bombEvery(run));
-  return { pts, crit, echo, block: pass < 1, miss: pass === 0, healed, revived, mult: m };
+  return { pts, crit, echo, combo, quick, block: pass < 1, miss: pass === 0, healed, revived, mult: m };
 }
 
-export const roundOver = run => run.done >= run.cards || (!!run.boss && won(run)); // un jefe sin vida acaba la ronda
+export const dead = run => run.hp <= 0;
+export const roundOver = run => dead(run) || run.done >= run.cards || won(run); // un enemigo sin vida acaba la ronda
 export const won = run => run.score >= run.target;
 
 export function offer(run, n = 3) {
@@ -254,4 +269,5 @@ export function offer(run, n = 3) {
 export function buy(run, id) {
   run.ups[id] = Math.min(lv(run, id) + 1, UP[id].max);
   if (id === 'bomb') run.charge = bombEvery(run);
+  if (id === 'vital') run.hp = maxHearts(run);
 }

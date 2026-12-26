@@ -7,17 +7,20 @@ import { alike, distance, family, fingerprint, link } from '../web/similar.js';
 
 const photos = n => Array.from({ length: n }, (_, i) => ({ id: 'p' + i, size: 1e6 + i, date: i * 60000, shot: i % 5 === 0 }));
 
-function sim(seed, mode, { hesitate = 0.15, smart = true } = {}) {
+// Un jugador normal: tarda unos 3 s por carta y a veces se queda mirando.
+function sim(seed, mode, { pace = 3, smart = true } = {}) {
+  const dice = { rs: seed * 7919 }, roll = () => E.rand(dice); // el jugador también es reproducible
   const run = E.newRun(seed, mode), pool = E.shuffle(run, photos(6000));
   while (run.round < 60) {
     while (!E.roundOver(run)) {
       const c = E.draw(run, pool, E.bombReady(run) && !!(run.charge = 0, 1));
-      if (Math.random() < hesitate && E.windowFor(run, 1) < 99) E.cool(run);
-      E.play(run, c, c.slice(0, 1));
+      const t = pace * (1 + 0.35 * (c.length - 1)) * Math.exp((roll() + roll() + roll() - 1.5) * 1.3), w = E.windowFor(run, c.length);
+      for (let k = 1; k * w < t && run.hp > 0; k++) E.attack(run);
+      if (!E.dead(run)) E.play(run, c, c.slice(0, 1), t < w * 0.35);
     }
     if (!E.won(run)) break;
     const o = E.offer(run);
-    if (o.length) E.buy(run, smart ? o[Math.floor(Math.random() * o.length)] : o[0]);
+    if (o.length) E.buy(run, smart ? o[Math.floor(roll() * o.length)] : o[0]);
     E.startRound(run);
   }
   return run;
@@ -45,10 +48,21 @@ test('la mejora de grupo junta las parecidas', () => {
   const pool = ['a', 'b', 'a', 'a', 'c'].map((fam, id) => ({ id, fam, date: 0, size: 1 }));
   assert.deepEqual(E.draw(run, pool).map(p => p.id), [0, 2, 3]);
 });
-test('el escudo salva la racha una vez', () => {
+test('el enemigo quita corazones, el escudo lo para y sin corazones se acaba', () => {
   const run = E.newRun(1); run.streak = 8; run.shields = 1;
-  assert.equal(E.cool(run), 'shield'); assert.equal(run.streak, 8);
-  assert.equal(E.cool(run), 'cool'); assert.equal(run.streak, 4);
+  assert.equal(E.attack(run), 'shield'); assert.equal(run.streak, 8); assert.equal(run.hp, 4);
+  assert.equal(E.attack(run), 'hit'); assert.equal(run.streak, 4); assert.equal(run.hp, 3);
+  E.attack(run); E.attack(run); E.attack(run);
+  assert.ok(E.dead(run) && E.roundOver(run) && !E.won(run));
+});
+test('los corazones se recuperan entre rondas y la poción cura del todo', () => {
+  const run = E.newRun(1); run.hp = 1; E.startRound(run); assert.equal(run.hp, 2);
+  E.buy(run, 'vital'); assert.equal(run.hp, 5); assert.equal(E.maxHearts(run), 5);
+  run.hp = 1; run.boss = 'trol'; E.startRound(run); assert.equal(run.hp, 5);
+});
+test('una emboscada nunca acaba la partida', () => {
+  const run = E.newRun(1); run.hp = 1; run.done = 1; E.ambush(run, { kind: 'gato', colors: {} });
+  E.attack(run); assert.equal(run.hp, 1);
 });
 test('ofertas sin repetir y hasta agotar mejoras', () => {
   const run = E.newRun(9);
@@ -103,10 +117,12 @@ test('el escudo del Caballero para los 3 primeros golpes y matar al jefe acaba l
   run.score = 200; assert.equal(E.roundOver(run), true);
 });
 for (const mode of ['galeria', 'papelera']) test('equilibrio ' + mode, t => {
-  const r = Array.from({ length: 500 }, (_, i) => sim(i + 1, mode, { hesitate: i % 2 ? 0.15 : 0.03 })).sort((a, b) => a.round - b.round);
+  const r = Array.from({ length: 500 }, (_, i) => sim(i + 1, mode, { pace: i % 2 ? 4 : 2.5 })).sort((a, b) => a.round - b.round);
   const q = p => r[Math.floor(p * 499)];
   t.diagnostic('ronda final p10/p50/p90: ' + [.1, .5, .9].map(p => q(p).round) + ' · fotos p50: ' + (q(.5).deleted + q(.5).kept));
-  assert.ok(q(.05).round >= 3); assert.ok(q(.5).round >= 7 && q(.5).round <= 25); assert.ok(q(1).round < 60);
+  const early = r.filter(x => x.round > 2).length / r.length;
+  t.diagnostic(`pasan la ronda 2: ${Math.round(early * 100)} % · caen sin corazones: ${Math.round(r.filter(E.dead).length / 5)} %`);
+  assert.ok(early >= 0.9, 'el principio tiene que ser amable'); assert.ok(q(.5).round >= 4 && q(.5).round <= 10); assert.ok(q(1).round < 30);
 });
 
 const fight = (boss, target) => { const run = E.newRun(4); run.boss = boss; run.target = target; run.streak = 0; return run; };
@@ -121,8 +137,8 @@ test('trucos de los jefes', () => {
   E.play(r, one, []); assert.equal(E.won(r), true);
   r = fight('gargola', 999); assert.deepEqual([1, 2, 3, 4].map(() => E.play(r, one, []).miss), [false, false, false, true]);
   r = fight('vampiro', 200); const h = [1, 2, 3].map(() => E.play(r, one, []).healed); assert.deepEqual(h, [0, 0, 16]);
-  r = fight('minotauro', 999); r.streak = 9; E.cool(r); assert.equal(r.streak, 0);
-  r = fight('hidra', 100); r.streak = 4; r.score = 50; assert.equal(E.cool(r), 'heal'); assert.equal(r.score, 38);
+  r = fight('minotauro', 999); r.streak = 9; E.attack(r); assert.equal(r.streak, 0);
+  r = fight('hidra', 100); r.streak = 4; r.score = 50; assert.equal(E.attack(r), 'heal'); assert.equal(r.score, 38);
   r = fight('bruja', 999); r.streak = 10; assert.equal(E.mult(r), 1.5);
   r = fight('lobo', 999); const a = E.windowFor(r, 1); r.done = 5; assert.ok(E.windowFor(r, 1) < a);
   r = fight('rey', 999); assert.equal(E.play(r, one, []).pts, 6); r.streak = 5; assert.equal(E.play(r, one, []).pts, 16);
@@ -141,7 +157,7 @@ test('equilibrio entre jefes', t => {
       const need = E.BOSSES[b].needs; if (need && !E.lv(run, need)) E.buy(run, need);
       E.startRound(run); assert.equal(run.boss, b);
       const pool = photos(60);
-      while (!E.roundOver(run)) { if (E.rand(run) < 0.1 * 4.5 / Math.min(E.windowFor(run, 1), 99)) E.cool(run); E.play(run, E.draw(run, pool), []); }
+      while (!E.roundOver(run)) { if (E.rand(run) < 0.1 * 4.5 / E.windowFor(run, 1)) E.attack(run); E.play(run, E.draw(run, pool), []); }
       w += E.won(run);
     }
     rate[b] = Math.round(w / 6);
@@ -159,7 +175,7 @@ test('emboscada: pausa la ronda, no la pierde y como mucho una por ronda', () =>
       const before = { cards: run.cards, done: run.done, score: run.score, target: run.target };
       assert.ok(E.canAmbush(run)); E.ambush(run, { kind, colors: {} });
       assert.equal(E.foe(run).name, E.BEASTS[kind].name);
-      while (!E.roundOver(run)) { if (seed % 3 === 0 && run.done === 2) E.cool(run); E.play(run, p, p); }
+      while (!E.roundOver(run)) { if (seed % 3 === 0 && run.done === 2) E.attack(run); E.play(run, p, p); }
       const { beaten, prize } = E.endAmbush(run); wins += beaten;
       assert.deepEqual({ cards: run.cards, done: run.done, score: run.score, target: run.target }, { ...before, score: before.score + prize });
       assert.equal(run.boss, null); assert.ok(!E.canAmbush(run));

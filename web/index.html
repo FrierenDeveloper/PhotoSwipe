@@ -25,13 +25,16 @@
   <main id="game" class="screen" hidden>
     <header>
       <div class="row"><b id="roundName"></b><button id="menu" class="ghost">Salir</button></div>
-      <div id="arena" hidden><div class="sprite" id="foe"></div><div id="plate"><b id="foeName"></b><div id="life"><i></i></div><span id="foeText"></span></div></div>
-      <div class="bar" id="goalBar"><i></i><span id="goalText"></span></div>
+      <div id="arena">
+        <div id="plate"><b id="foeName"></b><div id="life"><i></i></div><span id="foeText"></span></div>
+        <div id="ring"><div class="sprite" id="me"></div><div id="mid"><div id="hearts"></div><div id="charge"><u id="heat"></u></div><small>Ataque enemigo</small></div><div class="sprite" id="foe"></div></div>
+      </div>
       <div class="row small"><span id="cardsLeft"></span><span id="marked"></span></div>
     </header>
     <div id="table">
-      <div id="streak"><b id="multText">×1</b><i><u id="heat"></u></i><span id="streakText"></span></div>
+      <div id="streak"><b id="multText">×1</b><span id="streakText"></span></div>
       <div id="deck"></div>
+      <div id="flash"></div>
     </div>
     <footer>
       <button id="undo" class="round sm" aria-label="Deshacer"></button>

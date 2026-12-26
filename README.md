@@ -9,6 +9,8 @@ con cada foto que decides.
   donde se borran para siempre o se recuperan, y tocar una foto del grupo la salva.
 - **Las parecidas, juntas.** Copias, ráfagas y tomas de la misma escena salen seguidas y con una tira
   para compararlas, pero cada una se decide por separado.
+- **Cada ronda es un combate.** Tienes corazones y el enemigo ataca si tardas; con el dedo sobre la carta
+  espera, y tras dos golpes sin respuesta el juego se pausa. Decidir rápido y encadenar rachas pega más fuerte.
 - **Emboscadas.** Al borrar una foto puede salir de ella un rival: la app reconoce un perro, una planta, una
   persona, un coche… y lo convierte en un personaje en pixel art con los colores de la foto. El reconocedor
   va dentro de la app (`web/vision`) y funciona sin conexión.

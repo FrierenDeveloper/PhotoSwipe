@@ -3,7 +3,7 @@ import { native, nativeTrash, canFolder, folder, demo, inspect, store } from './
 import { sprite, W } from './bosses.js';
 import { scene, landOf, icon } from './scene.js';
 import { family, index, link } from './similar.js';
-import { beast } from './beasts.js';
+import { beast, COLORS } from './beasts.js';
 import { reveal, leap } from './reveal.js';
 import { bolt, crumble, sparks, shred, sfx, buzz, setMuted, calm } from './fx.js';
 
@@ -30,6 +30,7 @@ function load() {
   stats = { best: 0, round: 0, freed: 0, gone: 0, ...s.stats };
   cut = !!s.playing && Date.now() - s.at < 6e5; // se cerró a media partida hace poco
   run = s.run?.mode && (!s.run.boss || E.foe(s.run)) ? s.run : null;
+  if (run) { run.minion ||= 'perro'; run.hp ??= E.maxHearts(run); } // partidas de antes de los combates
   if (run) for (const id in run.ups) if (!E.UP[id]) delete run.ups[id]; // mejoras de versiones anteriores
 }
 function save() {
@@ -142,8 +143,8 @@ function enter() {
   if (run.boss && run.boss !== 'foto' && !run.done) return meet();
   show('game'); save(); deal(); intro();
 }
-const art = r => r.boss === 'foto' ? beast(r.wild) : sprite(r.boss);
-const paint = (node, id) => { node.style.backgroundImage = `url(${(id === 'foto' ? art(run) : sprite(id)).url})`; node.classList.toggle('beast', id === 'foto'); };
+const art = r => r.boss === 'foto' ? beast(r.wild) : r.boss ? sprite(r.boss) : beast({ kind: r.minion, colors: COLORS[r.minion] });
+const paint = (node, id) => { const a = id === 'enemy' ? art(run) : sprite(id); node.style.backgroundImage = `url(${a.url})`; node.classList.toggle('beast', !!a.n); };
 function meet() { // presentación del jefe, con el reloj parado
   const f = E.BOSSES[run.boss];
   show('boss');
@@ -154,19 +155,18 @@ function meet() { // presentación del jefe, con el reloj parado
   sfx.roar(); buzz(70);
 }
 $('fight').onclick = () => { show('game'); save(); deal(); intro(); };
-function hitBoss(r, del, x) {
+function hitEnemy(r, del, x) {
   const foe = $('foe'), b = $('deck').getBoundingClientRect(), f = foe.getBoundingClientRect(), slain = E.won(run), wild = run.boss === 'foto', cells = art(run).cells;
+  again($('me'), 'swing');
   bolt({ x: b.left + b.width / 2 + x, y: b.top + b.height * .4 }, { x: f.left + f.width / 2, y: f.top + f.height / 2 }, del ? '#ff6a5a' : '#7be0c3', () => {
     if (screen !== 'game') return;
     foe.classList.remove('strike', 'hurt', 'block');
     if (slain && wild) { again(foe, 'yield'); sfx.slay(); buzz(60); }
-    else if (slain) { crumble(f, cells, W); foe.classList.add('dead'); sfx.slay(); buzz(120); again($('table'), 'shake'); }
+    else if (slain) { crumble(f, cells, W); foe.classList.add('dead'); sfx.slay(); buzz(120); again($('table'), 'shake'); banner(run.boss ? '¡Jefe derrotado!' : '¡Victoria!'); flash('gold'); }
     else if (r.block) { again(foe, 'block'); sfx.clank(); }
-    else { again(foe, 'hurt'); sfx.hit(); }
-    if (wild && !slain && run.done % 2 === 0) setTimeout(() => { // devuelve el golpe (solo es teatro: no quita puntos)
-      if (screen !== 'game' || run?.boss !== 'foto' || busy) return;
-      foe.classList.remove('hurt', 'block'); again(foe, 'strike'); sfx.clank(); setTimeout(() => again($('table'), 'shake'), 190);
-    }, 380);
+    else { again(foe, 'hurt'); sfx.hit(); if (r.crit || r.combo) { again($('table'), 'shake'); flash('white'); buzz(60); } }
+    const n = el('div', 'dmg' + (r.crit || r.combo ? ' huge' : r.quick ? ' quick' : ''), r.miss ? '¡Parado!' : `-${num(r.pts)}`);
+    n.style.left = `${f.left + f.width / 2}px`; n.style.top = `${f.top + f.height * .25}px`; document.body.append(n); setTimeout(() => n.remove(), 900);
     if (r.revived) { toast('¡Se ha vuelto a levantar!', 1300); sfx.roar(); }
     else if (r.healed) toast(`Recupera ${num(r.healed)} de vida`, 900);
   });
@@ -175,13 +175,32 @@ function intro() {
   if (run) travel(landOf(run.round));
   if (screen !== 'game') return; // sin fotos, deal() ya ha terminado la partida
   $('roundName').textContent = `Ronda ${run.round}`;
-  if (run.boss) {
-    $('foe').className = 'sprite'; paint($('foe'), run.boss); $('foeName').textContent = E.foe(run).name.replace(/^(El|La) /, '');
-    return;
-  }
-  toast(`Consigue ${num(run.target)} puntos en ${run.cards} cartas`, 1600);
-  heat += 1.6; // el cartel no gasta racha
+  paint($('me'), 'cronista'); $('me').className = 'sprite';
+  $('foe').className = 'sprite arrive'; paint($('foe'), 'enemy'); $('foeName').textContent = E.foe(run).name.replace(/^(El|La) /, '');
+  missed = 0; hud();
+  if (!run.boss) { toast(`¡${E.foe(run).name} te corta el paso!`, 1500); sfx.roar(); }
+  heat += 1.6; // la entrada no cuenta para el ataque
 }
+function banner(text) { document.querySelector('.banner')?.remove(); const n = el('div', 'banner', text); $('table').append(n); setTimeout(() => n.remove(), 1100); }
+function flash(color) { const n = $('flash'); n.dataset.c = color; again(n, 'on'); }
+
+// El enemigo ha cargado su golpe.
+let held = false, missed = 0; // dedo sobre la carta: el enemigo espera. Dos golpes sin responder: pausa.
+function strikeBack() {
+  const c = E.attack(run), foe = $('foe'); arm(); save();
+  foe.classList.remove('windup', 'hurt', 'block', 'arrive'); again(foe, 'strike'); sfx.roar();
+  const mine = run;
+  setTimeout(() => {
+    if (screen !== 'game' || run !== mine) return;
+    hud();
+    if (c === 'shield') { again($('me'), 'block'); sfx.clank(); banner('¡Escudo!'); return; }
+    again($('me'), 'hurt'); again($('table'), 'shake'); flash('red'); sfx.cool(); buzz(150);
+    banner(c === 'heal' ? '¡Le crece otra cabeza!' : '¡Te han dado!');
+    if (E.dead(run)) { busy = true; heat = Infinity; setTimeout(() => { busy = false; finish(false); }, 900); }
+  }, 260);
+  if (++missed >= 2) { paused = true; toast('En pausa. Decide una foto para seguir', 4000); }
+}
+let paused = false;
 function giveBack() { pool.unshift(...(cur || []), ...(next || [])); cur = next = null; }
 
 const take = sheet => E.draw(run, pool, sheet, p => link(p, all));
@@ -243,9 +262,9 @@ function strip(c, p) {
     im.alt = ''; src.url(q, 160).then(u => { im.src = u; }, () => {}); b.append(im); row.append(b);
     if (q === p) continue;
     let peek;
-    const end = () => { peek?.remove(); peek = null; };
+    const end = () => { peek?.remove(); peek = null; held = false; };
     b.onpointerdown = e => {
-      e.stopPropagation(); end();
+      e.stopPropagation(); end(); held = true;
       peek = el('div', 'peek'); const g = el('img'); g.alt = ''; peek.append(g, el('div', 'tag', 'Comparando')); big.append(peek);
       src.url(q, 1080).then(u => { g.src = u; }, () => {});
       try { b.setPointerCapture(e.pointerId); } catch {}
@@ -268,12 +287,14 @@ function drag(c) {
   c.onpointerdown = e => {
     if (c !== cardEl || busy || s) return;
     s = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, tile: e.target.closest('.tile') };
+    held = true; paused = false; missed = 0;
     c.classList.remove('back');
     try { c.setPointerCapture(e.pointerId); } catch {}
   };
   c.onpointermove = e => { if (s?.id === e.pointerId) pose(c, e.clientX - s.x, (e.clientY - s.y) * .6); };
   c.onpointerup = e => {
     if (s?.id !== e.pointerId) return;
+    held = false;
     const dx = e.clientX - s.x, dy = e.clientY - s.y, dt = e.timeStamp - s.t, tile = s.tile; s = null;
     if (c !== cardEl) return;
     if (Math.hypot(dx, dy) < 9) { pose(c, 0, 0); if (tile) tap(c, tile); return; }
@@ -281,7 +302,7 @@ function drag(c) {
     if (Math.abs(dx) > Math.min(110, c.offsetWidth * .3) || flick) return decide(dx < 0);
     c.classList.add('back'); pose(c, 0, 0);
   };
-  c.onpointercancel = e => { if (s?.id === e.pointerId) { s = null; c.classList.add('back'); pose(c, 0, 0); } };
+  c.onpointercancel = e => { if (s?.id === e.pointerId) { s = null; held = false; c.classList.add('back'); pose(c, 0, 0); } };
 }
 function tap(c, tile) {
   if (c.photos.length === 1) return tile.classList.toggle('fit');
@@ -296,7 +317,7 @@ function decide(del) {
   const prey = E.canAmbush(run) && gone.find(p => preys.get(p.id));
   history.push({ run: JSON.stringify(run), photos: cur });
   gone.forEach(p => marked.add(p.id)); stay.forEach(p => kept.add(p.id));
-  const r = E.play(run, cur, gone), x = c.x || (del ? -40 : 40), b = $('deck').getBoundingClientRect(), hot = r.crit || r.echo, fought = run.boss;
+  const r = E.play(run, cur, gone, heat > heatMax * .65), x = c.x || (del ? -40 : 40), b = $('deck').getBoundingClientRect(), hot = r.crit || r.echo, fought = run.boss;
   if (prey && !E.roundOver(run) && (next || pool.length)) return spring(c, prey);
 
   c.classList.add('fly');
@@ -305,8 +326,9 @@ function decide(del) {
   sparks(b.left + b.width / 2 + x, b.top + b.height / 2, Math.min(10 + run.streak * 2 + (hot ? 40 : 0), 80), del ? ['#ffd23f', '#ff6a5a', '#fff6ec'] : ['#7be0c3', '#fff6ec', '#ffd23f'], hot ? 1.5 : 1);
   sfx[del ? 'del' : 'keep'](run.streak); if (r.crit) sfx.crit();
   buzz(hot ? 45 : 14);
-  if (fought) hitBoss(r, del, x);
-  const pop = el('div', 'pop' + (hot ? ' hot' : ''), r.miss ? '¡Parado!' : `+${num(r.pts)}`); $('table').append(pop); setTimeout(() => pop.remove(), 850);
+  missed = 0; paused = false; held = false;
+  hitEnemy(r, del, x);
+  if (r.combo) banner(`¡Golpe de racha ×${run.streak}!`);
   again($('multText'), 'bump');
 
   cur = next; next = null; save();
@@ -315,7 +337,7 @@ function decide(del) {
     setTimeout(() => {
       busy = false; if (screen !== 'game') return;
       const w = E.foe(run).name, { beaten, prize } = E.endAmbush(run);
-      history = []; save(); hud();
+      history = []; save(); hud(); intro();
       toast(beaten ? `${w} se rinde y vuelve a su foto. +${num(prize)} puntos` : `${w} se escapa. Sigue la ronda`, 1900);
       if (beaten) sfx.win();
       if (E.roundOver(run) || (!cur && !pool.length)) finish(!E.roundOver(run)); else { deal(); heat += 1.9; }
@@ -368,7 +390,7 @@ async function spring(c, photo) {
   const from = calm ? null : await reveal(tile, prey, ok);
   if (ok()) {
     shred(c, 0, 0); c.remove(); hud();
-    const foe = $('foe'); foe.className = 'sprite dead'; paint(foe, 'foto');
+    const foe = $('foe'); foe.className = 'sprite dead'; paint(foe, 'enemy');
     $('foeName').textContent = E.foe(run).name;
     sfx.roar(); buzz(70);
     if (from) await leap(art(run).url, from, foe.getBoundingClientRect());
@@ -384,7 +406,8 @@ function undo() {
   if (screen !== 'game' || busy || !history.length) return;
   const h = history.pop();
   giveBack();
-  run = JSON.parse(h.run); cur = h.photos;
+  const hp = run.hp;
+  run = JSON.parse(h.run); cur = h.photos; run.hp = Math.min(run.hp, hp); // deshacer no devuelve corazones
   cur.forEach(p => { marked.delete(p.id); kept.delete(p.id); });
   save(); deal();
 }
@@ -396,14 +419,11 @@ function bomb() {
 }
 
 function hud() {
-  $('arena').hidden = !run.boss; $('goalBar').hidden = !!run.boss;
-  const hp = Math.max(run.target - run.score, 0);
-  $('life').firstElementChild.style.transform = `scaleX(${hp / run.target})`;
-  $('foeText').textContent = `Vida ${num(hp)} de ${num(run.target)}`;
-  const k = Math.min(run.score / run.target, 1);
-  $('goalBar').firstElementChild.style.transform = `scaleX(${k})`;
-  $('goalBar').classList.toggle('won', k >= 1);
-  $('goalText').textContent = `${num(run.score)} de ${num(run.target)}`;
+  const life = Math.max(run.target - run.score, 0), max = E.maxHearts(run);
+  $('life').firstElementChild.style.transform = `scaleX(${life / run.target})`;
+  $('foeText').textContent = `Vida ${num(life)} de ${num(run.target)}`;
+  $('hearts').setAttribute('aria-label', `${run.hp} de ${max} corazones`);
+  $('hearts').innerHTML = Array.from({ length: max }, (_, i) => `<span class="${i < run.hp ? '' : 'gone'}">${icon('heart')}</span>`).join('');
   const left = Math.max(run.cards - run.done, 0);
   $('cardsLeft').textContent = `${left === 1 ? 'Queda 1 carta' : `Quedan ${left} cartas`}`;
   $('marked').textContent = marked.size ? `${num(marked.size)} para borrar, ${mb([...marked].reduce((s, id) => s + byId.get(id).size, 0))}` : 'Nada para borrar';
@@ -417,18 +437,14 @@ function hud() {
 let last = 0;
 function loop(t) {
   const dt = Math.min((t - last) / 1000, .1); last = t;
-  if (screen === 'game' && cur && !busy) {
-    if (heat !== Infinity && run.streak) {
+  if (screen === 'game' && cur && !busy && run?.hp > 0) {
+    if (!held && !paused && heat !== Infinity) {
       heat -= dt;
-      if (heat <= 0) {
-        const c = E.cool(run); arm(); hud(); save();
-        if (c === 'shield') toast('El escudo salva tu racha', 900);
-        else { sfx.cool(); if (run.boss) { again($('foe'), 'strike'); again($('table'), 'shake'); buzz(30); }
-          if (c === 'heal') toast('Le crece otra cabeza', 900); }
-      }
+      if (heat <= 0) strikeBack();
     }
-    const f = heat === Infinity ? 1 : run.streak ? Math.min(heat / heatMax, 1) : 0;
-    $('heat').style.transform = `scaleX(${f})`; $('heat').classList.toggle('low', f < .35);
+    const f = heat === Infinity ? 0 : Math.max(0, Math.min(1 - heat / heatMax, 1)); // se llena: viene el golpe
+    $('heat').style.transform = `scaleX(${f})`; $('heat').classList.toggle('low', f > .7);
+    $('foe').classList.toggle('windup', f > .75);
   }
   requestAnimationFrame(loop);
 }
@@ -446,7 +462,7 @@ function shop() {
   if (!run.offer.length) return nextRound();
   show('shop'); travel(landOf(run.round));
   $('shopTitle').textContent = run.boss ? `${E.BOSSES[run.boss].name} ha caído` : `Ronda ${run.round} superada`;
-  $('shopSub').textContent = `${num(run.score)} de ${num(run.target)} puntos. El mercader te ofrece una reliquia.`;
+  $('shopSub').textContent = `Te quedan ${run.hp} corazones. El mercader te ofrece una reliquia.`;
   $('offers').replaceChildren(...run.offer.map(id => {
     const u = E.UP[id], b = el('button', 'offer ' + u.r), i = el('div', 'ic'); i.innerHTML = icon(id);
     const l = E.lv(run, id);
@@ -462,9 +478,9 @@ function nextRound() { delete run.offer; E.startRound(run); save(); enter(); }
 function over(empty) {
   const r = run; run = null; save(); show('over');
   if (empty) { sfx.win(); sparks(innerWidth / 2, innerHeight * .3, 120, ['#ffd23f', '#fff6ec', '#7be0c3'], 1.8); } else { sfx.lose(); buzz(80); }
-  $('overTitle').textContent = empty ? (src.trash ? 'Papelera al día' : 'Galería al día') : r.boss ? E.BOSSES[r.boss].win : `Hasta la ronda ${r.round}`;
-  $('victor').hidden = empty || !r.boss; if (!$('victor').hidden) paint($('victor'), r.boss);
-  $('overSub').textContent = empty ? 'No queda ninguna foto por ver.' : `Ronda ${r.round}: te faltaron ${num(r.target - r.score)} puntos. Pierdes las reliquias, pero la limpieza cuenta.`;
+  $('overTitle').textContent = empty ? (src.trash ? 'Papelera al día' : 'Galería al día') : E.BOSSES[r.boss] ? E.BOSSES[r.boss].win : `Hasta la ronda ${r.round}`;
+  $('victor').hidden = empty || !E.BOSSES[r.boss]; if (!$('victor').hidden) paint($('victor'), r.boss);
+  $('overSub').textContent = empty ? 'No queda ninguna foto por ver.' : `Ronda ${r.round}: ${E.dead(r) ? 'te has quedado sin corazones' : `al enemigo le quedaban ${num(r.target - r.score)} de vida`}. Pierdes las reliquias, pero la limpieza cuenta.`;
   $('overStats').replaceChildren(...[['Puntos', num(r.total) + (r.total >= stats.best && r.total ? ' ★' : '')], ['Mejor racha', r.bestStreak], ['Para borrar', num(r.deleted)], ['Ocupan', mb(r.bytes)]].map(([a, b]) => { const d = el('div'); d.append(el('dt', '', a), el('dd', '', b)); return d; }));
   $('overBtns').replaceChildren(...[
     pending() && btn(reviewText(), review),
