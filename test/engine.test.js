@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../web/engine.js';
+
+const photos = n => Array.from({ length: n }, (_, i) => ({ id: 'p' + i, size: 1e6 + i, date: i * 60000, shot: i % 5 === 0 }));
+
+function sim(seed, { hesitate = 0.15, smart = true } = {}) {
+  const run = E.newRun(seed), pool = E.shuffle(run, photos(6000));
+  while (run.round < 60) {
+    while (!E.roundOver(run)) {
+      const c = E.draw(run, pool, E.bombReady(run) && !!(run.charge = 0, 1));
+      if (Math.random() < hesitate && E.windowFor(run, 1) < 99) E.cool(run);
+      E.play(run, c, c.slice(0, 1));
+    }
+    if (!E.won(run)) break;
+    const o = E.offer(run);
+    if (o.length) E.buy(run, smart ? o[Math.floor(Math.random() * o.length)] : o[0]);
+    E.startRound(run);
+  }
+  return run;
+}
+
+test('misma semilla, misma partida', () => {
+  const a = E.newRun(7), b = E.newRun(7);
+  assert.deepEqual(E.shuffle(a, photos(30)), E.shuffle(b, photos(30)));
+  assert.deepEqual(E.offer(a), E.offer(b));
+});
+test('guardar y borrar puntúan igual', () => {
+  const a = E.newRun(1), b = E.newRun(1), c = photos(3);
+  assert.equal(E.play(a, c, c).pts, E.play(b, c, []).pts);
+});
+test('las cartas no pierden ni duplican fotos', () => {
+  const run = E.newRun(3), pool = photos(200), seen = [];
+  Object.assign(run.ups, { pack: 2, burst: 1, shots: 1, big: 1 });
+  let c;
+  while ((c = E.draw(run, pool, seen.length % 2 === 0))) { assert.ok(c.length <= 9); seen.push(...c); }
+  assert.equal(new Set(seen.map(p => p.id)).size, 200);
+  assert.equal(seen.length, 200);
+});
+test('ráfaga agrupa por hora', () => {
+  const run = E.newRun(3); run.ups.burst = 1;
+  const pool = [0, 3000, 900000, 8000].map((date, i) => ({ id: i, date, size: 1 }));
+  assert.deepEqual(E.draw(run, pool).map(p => p.id), [0, 1, 3]);
+});
+test('el escudo salva la racha una vez', () => {
+  const run = E.newRun(1); run.streak = 8; run.shields = 1;
+  assert.equal(E.cool(run), 'shield'); assert.equal(run.streak, 8);
+  assert.equal(E.cool(run), 'cool'); assert.equal(run.streak, 4);
+});
+test('ofertas sin repetir y hasta agotar mejoras', () => {
+  const run = E.newRun(9);
+  for (let i = 0; i < 100; i++) {
+    const o = E.offer(run); assert.equal(new Set(o).size, o.length);
+    if (!o.length) return;
+    o.forEach(id => assert.ok(E.lv(run, id) < E.UP[id].max));
+    E.buy(run, o[0]);
+  }
+  assert.fail('nunca se agotan');
+});
+test('equilibrio: la primera ronda se gana y toda partida acaba', t => {
+  const r = Array.from({ length: 500 }, (_, i) => sim(i + 1, { hesitate: i % 2 ? 0.15 : 0.03 })).sort((a, b) => a.round - b.round);
+  const q = p => r[Math.floor(p * 499)];
+  t.diagnostic('ronda final p10/p50/p90: ' + [.1, .5, .9].map(p => q(p).round) + ' · fotos p50: ' + (q(.5).deleted + q(.5).kept));
+  assert.ok(q(.05).round >= 3); assert.ok(q(.5).round >= 7 && q(.5).round <= 25); assert.ok(q(1).round < 60);
+});

@@ -1,0 +1,161 @@
+// Reglas del juego. Sin DOM: se puede probar y simular desde Node.
+// `run` es JSON plano, así que se guarda, se restaura y se clona para deshacer.
+
+export const RARITY = {
+  comun: { name: 'Común', w: 60 },
+  rara: { name: 'Rara', w: 28 },
+  epica: { name: 'Épica', w: 10 },
+  legendaria: { name: 'Legendaria', w: 3 },
+};
+
+// kind "limpieza" acelera el borrado; "puntos" sube la puntuación.
+export const UPGRADES = [
+  { id: 'pack', name: 'Doble exposición', max: 3, r: 'rara', kind: 'limpieza', d: 'Cada carta trae 1 foto más. Un gesto las decide todas.' },
+  { id: 'burst', name: 'Ráfaga', max: 1, r: 'rara', kind: 'limpieza', d: 'Las fotos hechas con segundos de diferencia salen juntas, hasta 9.' },
+  { id: 'shots', name: 'Tijera de pantallazos', max: 1, r: 'comun', kind: 'limpieza', d: 'Las capturas de pantalla salen de 6 en 6.' },
+  { id: 'bomb', name: 'Hoja de contactos', max: 3, r: 'epica', kind: 'limpieza', d: 'Botón que saca 9 fotos de golpe. Cada nivel lo recarga antes.' },
+  { id: 'big', name: 'Primero lo gordo', max: 1, r: 'comun', kind: 'limpieza', d: 'Salen antes las fotos que más ocupan, y dan +8 puntos.' },
+  { id: 'lens', name: 'Lupa', max: 1, r: 'comun', kind: 'limpieza', d: 'Avisa de fotos borrosas, oscuras o repetidas.' },
+  { id: 'base', name: 'Papel brillante', max: 5, r: 'comun', kind: 'puntos', d: '+4 puntos por foto.' },
+  { id: 'mult', name: 'Luz roja', max: 5, r: 'comun', kind: 'puntos', d: '+0,5 al multiplicador.' },
+  { id: 'step', name: 'Racha caliente', max: 4, r: 'rara', kind: 'puntos', d: 'La racha sube el multiplicador más deprisa.' },
+  { id: 'time', name: 'Temporizador', max: 3, r: 'comun', kind: 'puntos', d: '+1,5 s antes de que se enfríe la racha.' },
+  { id: 'crit', name: 'Flash', max: 4, r: 'rara', kind: 'puntos', d: '+15 % de probabilidad de puntuar triple.' },
+  { id: 'shield', name: 'Baño de paro', max: 2, r: 'comun', kind: 'puntos', d: 'Salva la racha una vez por ronda.' },
+  { id: 'extra', name: 'Carrete largo', max: 3, r: 'rara', kind: 'puntos', d: '+2 cartas por ronda.' },
+  { id: 'echo', name: 'Negativo', max: 2, r: 'epica', kind: 'puntos', d: 'Cada 5 cartas, una puntúa doble. A nivel 2, cada 3.' },
+  { id: 'gold', name: 'Grano dorado', max: 2, r: 'legendaria', kind: 'puntos', d: 'Todos los puntos ×1,5.' },
+  { id: 'calm', name: 'Cuarto oscuro', max: 1, r: 'legendaria', kind: 'puntos', d: 'La racha ya no se enfría durante la ronda.' },
+];
+export const UP = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
+
+export const BOSSES = {
+  reloj: { name: 'El Reloj', d: 'La racha se enfría casi el doble de rápido.' },
+  gigante: { name: 'El Gigante', d: 'La meta es un 35 % más alta.' },
+  apagon: { name: 'El Apagón', d: 'Luz roja no funciona en esta ronda.' },
+  corto: { name: 'El Carrete Corto', d: 'Dos cartas menos.' },
+};
+
+export function rand(run) { // mulberry32 con el estado dentro de la partida
+  let t = (run.rs = (run.rs + 0x6d2b79f5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const pick = (run, a) => a[Math.floor(rand(run) * a.length)];
+export const lv = (run, id) => run.ups[id] || 0;
+
+export function shuffle(run, list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand(run) * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export function newRun(seed) {
+  const run = {
+    seed, rs: seed | 0, round: 0, ups: {}, total: 0, bestStreak: 0,
+    deleted: 0, kept: 0, bytes: 0, charge: 0, rerolls: 1, streak: 0, phase: 'play',
+  };
+  startRound(run);
+  return run;
+}
+
+export function startRound(run) {
+  run.round++;
+  run.boss = run.round % 3 === 0 ? pick(run, Object.keys(BOSSES).filter(b => b !== 'apagon' || lv(run, 'mult'))) : null;
+  run.cards = 10 + 2 * lv(run, 'extra') - (run.boss === 'corto' ? 2 : 0);
+  run.done = 0;
+  run.score = 0;
+  run.streak = Math.floor(run.streak / 2); // cada ronda arranca con media racha
+  run.shields = lv(run, 'shield');
+  run.target = goal(run.round, run.boss);
+  run.phase = 'play';
+}
+
+export function goal(round, boss) {
+  const g = 75 * 1.34 ** (round - 1) * (boss === 'gigante' ? 1.35 : 1);
+  const unit = g < 1000 ? 5 : g < 10000 ? 50 : 500;
+  return Math.round(g / unit) * unit;
+}
+
+// Segundos para decidir antes de que la racha baje a la mitad.
+export function windowFor(run, photos) {
+  if (lv(run, 'calm')) return Infinity;
+  const s = (4.5 + 1.5 * lv(run, 'time')) * (1 + 0.35 * (photos - 1));
+  return run.boss === 'reloj' ? s * 0.55 : s;
+}
+export function cool(run) {
+  if (!run.streak) return 'none';
+  if (run.shields > 0) { run.shields--; return 'shield'; }
+  run.streak = Math.floor(run.streak / 2);
+  return 'cool';
+}
+
+export const mult = run =>
+  1 + (run.boss === 'apagon' ? 0 : 0.5 * lv(run, 'mult')) + run.streak * (0.1 + 0.05 * lv(run, 'step'));
+
+const HEAVY = 4e6;
+export const bombEvery = run => [0, 8, 6, 4][lv(run, 'bomb')];
+export const bombReady = run => lv(run, 'bomb') > 0 && run.charge >= bombEvery(run);
+
+// Saca la siguiente carta (una o varias fotos) del mazo, modificándolo.
+export function draw(run, pool, sheet = false) {
+  if (!pool.length) return null;
+  let i = 0;
+  if (lv(run, 'big')) for (let k = 1; k < pool.length; k++) if (pool[k].size > pool[i].size) i = k;
+  const lead = pool.splice(i, 1)[0];
+  const card = [lead];
+  const take = (max, ok) => {
+    for (let k = 0; k < pool.length && card.length < max; k++) if (ok(pool[k])) card.push(...pool.splice(k--, 1));
+  };
+  if (lv(run, 'burst')) take(9, p => Math.abs(p.date - lead.date) <= 10000);
+  if (lv(run, 'shots') && lead.shot) take(6, p => p.shot);
+  take(sheet ? 9 : 1 + lv(run, 'pack'), () => true);
+  return card;
+}
+
+// Guardar y borrar puntúan lo mismo: el juego nunca premia tirar una foto buena.
+export function play(run, photos, deletedPhotos) {
+  run.streak++;
+  run.bestStreak = Math.max(run.bestStreak, run.streak);
+  run.done++;
+  let chips = 0;
+  for (const p of photos) chips += 10 + 4 * lv(run, 'base') + (lv(run, 'big') && p.size > HEAVY ? 8 : 0);
+  const m = mult(run);
+  const crit = rand(run) < 0.15 * lv(run, 'crit');
+  const every = [0, 5, 3][lv(run, 'echo')];
+  const echo = every > 0 && run.done % every === 0;
+  const pts = Math.round(chips * m * (crit ? 3 : 1) * (echo ? 2 : 1) * 1.5 ** lv(run, 'gold'));
+  run.score += pts;
+  run.total += pts;
+  run.deleted += deletedPhotos.length;
+  run.kept += photos.length - deletedPhotos.length;
+  run.bytes += deletedPhotos.reduce((s, p) => s + p.size, 0);
+  if (lv(run, 'bomb')) run.charge = Math.min(run.charge + 1, bombEvery(run));
+  return { pts, crit, echo, mult: m };
+}
+
+export const roundOver = run => run.done >= run.cards;
+export const won = run => run.score >= run.target;
+
+export function offer(run, n = 3) {
+  const out = [];
+  while (out.length < n) {
+    const left = UPGRADES.filter(u => lv(run, u.id) < u.max && !out.includes(u.id));
+    if (!left.length) break;
+    // Cuanto más avanzas, más salen las raras. La primera siempre es de limpieza si queda alguna.
+    const clean = left.filter(u => u.kind === 'limpieza');
+    const from = out.length === 0 && clean.length ? clean : left;
+    const w = u => RARITY[u.r].w * (u.r === 'comun' ? 1 : 1 + run.round * 0.12);
+    let x = rand(run) * from.reduce((s, u) => s + w(u), 0);
+    out.push((from.find(u => (x -= w(u)) < 0) || from[from.length - 1]).id);
+  }
+  return out;
+}
+export function buy(run, id) {
+  run.ups[id] = Math.min(lv(run, id) + 1, UP[id].max);
+  if (id === 'bomb') run.charge = bombEvery(run);
+}

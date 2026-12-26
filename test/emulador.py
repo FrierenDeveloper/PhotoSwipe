@@ -1,0 +1,63 @@
+"""Recorrido real en un emulador: lee la galería, juega y manda fotos a la papelera."""
+import re, struct, subprocess, sys, time, xml.etree.ElementTree as ET, zlib
+
+def adb(*a):
+    return subprocess.run(['adb', 'shell', *a], capture_output=True, text=True).stdout
+
+def png(path, color):
+    row = b'\0' + bytes(color) * 300
+    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    with open(path, 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 300, 400, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(row * 400)) + chunk(b'IEND', b''))
+
+def find(pattern, wait=40):
+    """Centro del elemento cuyo texto encaja con el patrón."""
+    end, seen = time.time() + wait, []
+    while time.time() < end:
+        adb('uiautomator', 'dump', '/sdcard/ui.xml')
+        try:
+            nodes = list(ET.fromstring(adb('cat', '/sdcard/ui.xml')).iter('node'))
+        except ET.ParseError:
+            nodes = []
+        seen = [n.get('text') or n.get('content-desc') for n in nodes]
+        for n, t in zip(nodes, seen):
+            if t and re.search(pattern, t):
+                print('visto:', t)
+                x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
+                return (x1 + x2) // 2, (y1 + y2) // 2
+        time.sleep(1)
+    print(subprocess.run(['adb', 'logcat', '-d', '-t', '150', 'PhotoSwipe:V', 'chromium:V', 'AndroidRuntime:E', '*:S'], capture_output=True, text=True).stdout)
+    sys.exit(f'No aparece {pattern!r}. En pantalla: {[s for s in seen if s]}')
+
+def tap(pattern):
+    x, y = find(pattern)
+    adb('input', 'tap', str(x), str(y))
+    time.sleep(1.2)
+
+images = lambda: len(re.findall(r'^Row:', adb('content', 'query', '--uri', 'content://media/external/images/media', '--projection', '_id'), re.M))
+
+adb('mkdir', '-p', '/sdcard/DCIM/Camera')
+for i, c in enumerate([(200, 40, 40), (40, 160, 90), (40, 80, 200)]):
+    png(f'/tmp/f{i}.png', c)
+    subprocess.run(['adb', 'push', f'/tmp/f{i}.png', f'/sdcard/DCIM/Camera/f{i}.png'], check=True)
+adb('content', 'call', '--uri', 'content://media', '--method', 'scan_volume', '--arg', 'external_primary')
+time.sleep(3)
+n = images()
+assert n >= 3, f'MediaStore ve {n} fotos'
+
+subprocess.run(['adb', 'install', '-r', sys.argv[1]], check=True)
+adb('am', 'start', '-n', 'app.photoswipe/.MainActivity')
+tap('^Dar acceso')
+tap('(?i)^allow all|^allow$')
+find(f'Quedan {n} fotos')
+tap('^Jugar$')
+time.sleep(2)
+for _ in range(n):
+    tap('^Borrar$')
+tap('^Revisar')
+tap('^Borrar \\d')
+tap('(?i)^allow$|^move to trash$')
+find('Ya has pasado|No hay fotos')
+left = images()
+assert left == 0, f'Quedan {left} fotos sin mover a la papelera'
+print('Recorrido completo: las fotos están en la papelera')

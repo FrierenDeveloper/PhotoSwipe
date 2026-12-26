@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>PhotoSwipe</title>
+<meta name="claude:search" content="Juego para limpiar la galería de fotos deslizando cartas, como Tinder: izquierda borra, derecha guarda. Tiene rondas con meta de puntos, rachas, jefes y mejoras al azar tipo roguelike que aceleran la limpieza. Aspecto de cuarto oscuro rojo con copias de papel. Esta versión usa fotos de muestra dibujadas.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#a3122b">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <main id="home" class="screen">
+    <div class="line" id="line"></div>
+    <h1>PhotoSwipe</h1>
+    <p id="intro">Izquierda borra, derecha guarda. Supera la meta de cada ronda y elige mejoras que limpian más rápido.</p>
+    <div class="stack" id="homeBtns"></div>
+    <p class="note" id="homeNote"></p>
+  </main>
+
+  <main id="game" class="screen" hidden>
+    <header>
+      <div class="row"><b id="roundName"></b><button id="menu" class="ghost">Salir</button></div>
+      <div class="bar" id="goalBar"><i></i><span id="goalText"></span></div>
+      <div class="row small"><span id="cardsLeft"></span><span id="marked"></span></div>
+    </header>
+    <div id="table">
+      <div id="streak"><b id="multText">×1</b><i><u id="heat"></u></i><span id="streakText"></span></div>
+      <div id="deck"></div>
+    </div>
+    <footer>
+      <button id="undo" class="round sm" aria-label="Deshacer"></button>
+      <button id="del" class="round del" aria-label="Borrar"></button>
+      <button id="bomb" class="round sm" aria-label="Hoja de contactos" hidden></button>
+      <button id="keep" class="round keep" aria-label="Guardar"></button>
+      <button id="mute" class="round sm" aria-label="Sonido"></button>
+    </footer>
+  </main>
+
+  <main id="shop" class="screen" hidden>
+    <h2 id="shopTitle"></h2>
+    <p id="shopSub"></p>
+    <div id="offers"></div>
+    <button id="reroll" class="ghost"></button>
+    <div id="owned"></div>
+  </main>
+
+  <main id="over" class="screen" hidden>
+    <h2 id="overTitle"></h2>
+    <p id="overSub"></p>
+    <dl id="overStats"></dl>
+    <div class="stack" id="overBtns"></div>
+  </main>
+
+  <main id="review" class="screen" hidden>
+    <div class="row"><h2>Antes de borrar</h2><button id="reviewBack" class="ghost">Volver</button></div>
+    <p>Toca una foto para salvarla.</p>
+    <div id="grid"></div>
+    <div class="dock"><p id="reviewNote"></p><button id="commit" class="big"></button></div>
+  </main>
+  <div id="toast" role="status"></div>
+</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<script type="module" src="main.js"></script>
+</body>
+</html>

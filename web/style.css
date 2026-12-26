@@ -1,0 +1,119 @@
+@font-face{font-family:Lilita;src:url(fonts/lilita.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Rubik;src:url(fonts/rubik.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:dark;--red:#a3122b;--deep:#3d0512;--mid:#6d0a1e;--paper:#fff6ec;--ink:#2b0410;--sun:#ffd23f;--mint:#7be0c3}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 70% at 50% 0,#d8253f,var(--red) 45%,var(--mid));color:var(--paper);font:16px/1.45 Rubik,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#app{height:100%;max-width:540px;margin:auto;position:relative}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.screen{height:100%;display:flex;flex-direction:column;gap:14px;overflow-y:auto;overflow-x:hidden;padding:max(16px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom))}
+h1,h2{font:400 clamp(44px,13vw,64px)/1 Lilita,Rubik,sans-serif;margin:0;text-align:center}
+h2{font-size:36px}
+p{margin:0;text-align:center;text-wrap:balance}
+.note{font-size:14px;color:#ffd9d3}
+button{font:600 16px/1.2 Rubik,system-ui,sans-serif;color:inherit;border:0;background:none;cursor:pointer;min-height:44px;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+button:disabled{opacity:.4;cursor:default}
+.stack{display:grid;gap:12px;width:100%;max-width:380px;margin:0 auto}
+.big{width:100%;background:var(--sun);color:var(--ink);font:400 23px/1.1 Lilita,sans-serif;padding:16px;border-radius:16px;box-shadow:0 5px 0 #b27a00}
+.big:active{transform:translateY(4px);box-shadow:0 1px 0 #b27a00}
+.big.alt{background:var(--paper);box-shadow:0 5px 0 #c9a99a}
+.big.alt:active{box-shadow:0 1px 0 #c9a99a}
+.ghost{padding:8px 14px;border-radius:12px;background:#0003;align-self:center}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.small{font-size:14px;margin-top:6px}
+
+/* Inicio: copias secándose en la cuerda */
+.line{position:relative;flex:1 1 260px;min-height:210px;max-height:420px;margin:0 -18px}
+.line svg{position:absolute;inset:0;width:100%;height:100%}
+.print{position:absolute;background:var(--paper);padding:7px 7px 26px;box-shadow:0 14px 24px #2b041066;transform-origin:50% 0;animation:sway 5s ease-in-out infinite alternate;width:39%}
+.print img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}
+.print:before{content:"";position:absolute;left:50%;top:-13px;width:11px;height:28px;margin-left:-5px;background:#e8b36b;border-radius:3px;box-shadow:inset -3px 0 #b57f3c}
+@keyframes sway{from{rotate:-2deg}to{rotate:2.5deg}}
+#home{justify-content:center;gap:16px}
+
+/* Partida */
+#game{gap:8px;overflow:hidden}
+#roundName{font:400 23px/1.1 Lilita,sans-serif}
+.bar{height:30px;border-radius:10px;background:var(--deep);position:relative;overflow:hidden;margin-top:4px}
+.bar i{position:absolute;inset:0;background:var(--sun);transform:scaleX(0);transform-origin:0 0;transition:transform .35s cubic-bezier(.2,1.6,.4,1)}
+.bar.won i{background:var(--mint)}
+.bar span{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:15px;color:#fff;text-shadow:0 1px 3px #2b0410,0 0 3px #2b0410,0 0 2px #2b0410}
+#table{flex:1;position:relative;display:flex;flex-direction:column;min-height:0}
+#streak{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;height:44px;font-size:14px}
+#multText{font:400 32px/1 Lilita,sans-serif;color:var(--sun);display:inline-block}
+#streak i{height:8px;border-radius:4px;background:var(--deep);overflow:hidden}
+#heat{display:block;height:100%;background:var(--paper);transform-origin:0 0;transform:scaleX(0)}
+#heat.low{background:#ff9b4a}
+#deck{flex:1;position:relative;min-height:0;margin:4px 0;touch-action:none}
+.card{position:absolute;inset:0;margin:auto;background:var(--paper);padding:10px 10px 44px;border-radius:5px;box-shadow:0 14px 30px #2b041080;display:grid;gap:5px;touch-action:none;cursor:grab;will-change:transform;max-width:min(100%,64vh);color:var(--ink)}
+.card.next{transform:scale(.94) translateY(12px) rotate(1.5deg);filter:brightness(.72)}
+.card.back{transition:transform .35s cubic-bezier(.2,1.5,.4,1)}
+.card.fly{transition:transform .32s ease-in,opacity .32s;pointer-events:none}
+.tile{position:relative;overflow:hidden;background:#e4d3c6;min-height:0}
+.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0;transition:opacity .15s}
+.tile img.on{opacity:1}
+.tile.fit{background:#1c0209}
+.tile.fit img{object-fit:contain}
+.tile.saved{outline:5px solid var(--mint);outline-offset:-5px}
+.tag{position:absolute;left:6px;bottom:6px;background:var(--sun);color:var(--ink);font-weight:600;font-size:13px;padding:2px 8px;border-radius:6px;z-index:1}
+.tile.saved:after{content:"Se queda";position:absolute;right:6px;top:6px;background:var(--mint);color:var(--ink);font-weight:700;font-size:13px;padding:2px 8px;border-radius:6px}
+.cap{position:absolute;left:12px;right:12px;bottom:0;height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden}
+.stamp{position:absolute;top:9%;z-index:2;font:400 44px/1 Lilita,sans-serif;padding:8px 14px;border-radius:10px;opacity:0;pointer-events:none}
+.stamp.d{right:7%;rotate:12deg;background:#e0182d;color:#fff}
+.stamp.k{left:7%;rotate:-12deg;background:var(--mint);color:var(--ink)}
+footer{display:flex;align-items:center;justify-content:center;gap:clamp(8px,3.5vw,18px);padding-top:6px}
+.round{width:72px;height:72px;flex:none;border-radius:50%;display:grid;place-items:center;position:relative}
+.round svg{width:46%;height:46%}
+.round:active{transform:scale(.9)}
+.round.sm{width:50px;height:50px;background:var(--deep)}
+.round.del{background:var(--deep);color:#ff8c8c;box-shadow:0 5px 0 #20020a}
+.round.keep{background:var(--mint);color:var(--ink);box-shadow:0 5px 0 #3b947c}
+#bomb.ready{background:var(--sun);color:var(--ink);animation:pulse .7s infinite alternate}
+@keyframes pulse{to{scale:1.1}}
+#bomb span{position:absolute;right:-3px;top:-5px;background:var(--paper);color:var(--ink);font-size:13px;line-height:20px;border-radius:10px;padding:0 6px}
+.pop{position:absolute;left:0;right:0;top:38%;text-align:center;z-index:6;pointer-events:none;font:400 46px/1 Lilita,sans-serif;color:var(--sun);-webkit-text-stroke:7px var(--ink);paint-order:stroke;animation:pop .85s ease-out forwards}
+.pop.hot{font-size:66px;color:#fff}
+@keyframes pop{0%{transform:scale(.3)}22%{transform:scale(1.2)}35%{transform:scale(1)}100%{transform:translateY(-110px);opacity:0}}
+.bump{animation:bump .25s}
+@keyframes bump{40%{scale:1.35}}
+.shake{animation:shake .28s}
+@keyframes shake{20%{translate:-7px 4px}40%{translate:6px -5px}60%{translate:-4px -3px}80%{translate:3px 3px}}
+
+/* Mejoras */
+#shop,#over{justify-content:safe center;text-align:center}
+#offers{display:grid;gap:12px}
+.offer{display:grid;grid-template-columns:64px 1fr;gap:3px 14px;text-align:left;background:var(--paper);color:var(--ink);border-radius:14px;padding:14px;align-items:center;box-shadow:0 6px 0 #2b041088;animation:deal .4s cubic-bezier(.2,1.4,.4,1) backwards}
+.offer:nth-child(2){animation-delay:.09s}.offer:nth-child(3){animation-delay:.18s}
+@keyframes deal{from{transform:translateY(60px) rotate(4deg);opacity:0}}
+.offer:active{transform:scale(.97)}
+.offer .ic{grid-row:1/4;width:64px;height:64px;border-radius:12px;display:grid;place-items:center;background:var(--deep);color:var(--paper)}
+.offer .ic svg{width:36px;height:36px}
+.offer b{font:400 21px/1.1 Lilita,sans-serif}
+.offer span{font-weight:400;font-size:15px;line-height:1.35}
+.offer small{font-size:13px;color:#7b4650}
+.offer.rara .ic{background:#17685a}.offer.epica .ic{background:#d8253f}.offer.legendaria{background:var(--sun)}
+.offer.legendaria small{color:#5e3d00}
+#owned{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#owned span{display:flex;align-items:center;gap:6px;font-size:14px;background:#0003;border-radius:9px;padding:5px 10px}
+#owned svg{width:18px;height:18px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:4px auto;width:100%;max-width:380px}
+dl div{background:var(--deep);border-radius:14px;padding:12px}
+dt{font-size:14px;color:#ffd9d3}
+dd{margin:0;font:400 29px/1.1 Lilita,sans-serif;color:var(--sun)}
+
+/* Revisión */
+#review{padding-bottom:0}
+#review h2{font-size:29px;text-align:left}
+#review>p{text-align:left}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:6px;flex:1;align-content:start}
+#grid button{position:relative;aspect-ratio:1;background:var(--deep);overflow:hidden;border-radius:4px;padding:0}
+#grid img{width:100%;height:100%;object-fit:cover;display:block}
+#grid .safe{outline:4px solid var(--mint);outline-offset:-4px}
+#grid .safe img{opacity:.35}
+#grid .safe:after{content:"Se queda";position:absolute;inset:0;display:grid;place-items:center;font-size:14px}
+.dock{position:sticky;bottom:0;background:var(--mid);margin:0 -18px;padding:12px 18px max(18px,env(safe-area-inset-bottom));display:grid;gap:10px;font-size:14px}
+#toast{position:absolute;left:18px;right:18px;top:22%;z-index:9;text-align:center;font:400 24px/1.2 Lilita,sans-serif;pointer-events:none;opacity:0;transition:opacity .25s;background:var(--ink);border-radius:14px;padding:12px}
+#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01s!important;animation-iteration-count:1!important;transition-duration:.01s!important}.pop{animation:none}}

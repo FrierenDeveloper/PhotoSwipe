@@ -1,0 +1,32 @@
+# PhotoSwipe
+
+App de Android para limpiar la galería deslizando fotos: izquierda borra, derecha guarda.
+Cada partida es un roguelike corto: superas la meta de puntos de la ronda, eliges una de tres
+mejoras al azar y cada tercera ronda trae un jefe.
+
+- **Nada se borra al deslizar.** Las fotos se marcan, las repasas en una cuadrícula y Android pide
+  confirmación antes de moverlas a su papelera (30 días para recuperarlas).
+- **Guardar puntúa igual que borrar**, para que el juego no te empuje a tirar fotos buenas.
+- **Sin permiso de Internet.** Las fotos no pueden salir del móvil.
+
+## Instalar
+
+Requiere Android 11 o posterior. En la pestaña *Actions* de GitHub, abre la última ejecución de
+"APK de Android", descarga `PhotoSwipe-apk`, descomprime e instala `PhotoSwipe.apk`.
+Es una compilación de depuración: cada una lleva una firma distinta, así que para actualizar hay
+que desinstalar la anterior (se pierden récords y la lista de fotos ya vistas, no las fotos).
+
+## Desarrollo
+
+    npm start   # http://localhost:8080, con fotos de muestra o una carpeta en Chrome
+    npm test    # reglas y simulación de equilibrio
+
+| Archivo | Qué hace |
+|---|---|
+| `web/engine.js` | Reglas, mejoras, jefes y puntuación (sin DOM) |
+| `web/photos.js` | Fuentes de fotos: Android, carpeta, muestra. También la Lupa |
+| `web/fx.js` | Trituradora, chispas, sonido y vibración |
+| `web/main.js` | Pantallas y gestos |
+| `android/` | Actividad nativa: WebView, MediaStore y papelera |
+
+Para añadir una mejora, inclúyela en `UPGRADES` y úsala con `lv(run, 'id')` donde actúe; su icono va en `P` de `main.js`.

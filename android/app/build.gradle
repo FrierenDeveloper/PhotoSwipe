@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'app.photoswipe'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.photoswipe'
+        minSdk 30 // la papelera del sistema existe desde Android 11
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    // El juego vive en /web y se empaqueta tal cual.
+    sourceSets { main { assets.srcDirs = ['../../web'] } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

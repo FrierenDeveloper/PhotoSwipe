@@ -1,0 +1,229 @@
+package app.photoswipe;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.ContentUris;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.provider.MediaStore;
+import android.provider.MediaStore.Images.Media;
+import android.provider.Settings;
+import android.util.Log;
+import android.util.Size;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/** Muestra el juego (assets) y le da acceso a la galería y a la papelera de Android. */
+public class MainActivity extends Activity {
+    private static final String HOST = "photoswipe.local"; // nunca sale a la red: se responde aquí
+    private static final int ASK = 1, TRASH = 2;
+    private WebView web;
+    private boolean asked;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.red));
+        web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setTextZoom(100);
+        web.getSettings().setAllowFileAccess(false);
+        web.getSettings().setAllowContentAccess(false);
+        web.addJavascriptInterface(new Bridge(), "Native");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if ("blob".equals(u.getScheme()) || "data".equals(u.getScheme())) return null;
+                if (!HOST.equals(u.getHost())) return error(403);
+                try {
+                    return serve(u);
+                } catch (Exception e) {
+                    Log.w("PhotoSwipe", "No se pudo servir " + u, e);
+                    return error(404);
+                }
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return !HOST.equals(r.getUrl().getHost());
+            }
+        });
+        setContentView(web);
+        web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    @Override
+    protected void onDestroy() {
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        web.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+    }
+
+    @Override
+    public void onBackPressed() {
+        web.evaluateJavascript("window.goBack ? goBack() : false", r -> {
+            if (!"true".equals(r)) moveTaskToBack(true);
+        });
+    }
+
+    // ---------- Servidor interno ----------
+
+    private WebResourceResponse serve(Uri u) throws Exception {
+        String path = u.getPath() == null ? "/" : u.getPath();
+        if (path.equals("/api/photos"))
+            return ok("application/json", new ByteArrayInputStream(list().getBytes(StandardCharsets.UTF_8)), "no-store");
+        if (path.startsWith("/photo/")) {
+            String w = u.getQueryParameter("w");
+            int px = Math.max(64, Math.min(w == null ? 1080 : Integer.parseInt(w), 2048));
+            Bitmap b = getContentResolver().loadThumbnail(uri(Long.parseLong(path.substring(7))), new Size(px, px), null);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.JPEG, 88, out);
+            b.recycle();
+            return ok("image/jpeg", new ByteArrayInputStream(out.toByteArray()), "max-age=3600");
+        }
+        String mime = path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css"
+                : path.endsWith(".woff2") ? "font/woff2" : "text/html";
+        return ok(mime, getAssets().open(path.substring(1)), "no-cache");
+    }
+
+    private static WebResourceResponse ok(String mime, InputStream in, String cache) {
+        String charset = mime.startsWith("text") || mime.endsWith("json") ? "utf-8" : null;
+        return new WebResourceResponse(mime, charset, 200, "OK", Map.of("Cache-Control", cache), in);
+    }
+
+    private static WebResourceResponse error(int code) {
+        return new WebResourceResponse("text/plain", "utf-8", code, "Error", Map.of(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    private static Uri uri(long id) {
+        return ContentUris.withAppendedId(Media.getContentUri(MediaStore.VOLUME_EXTERNAL), id);
+    }
+
+    private String list() throws Exception {
+        String[] cols = {Media._ID, Media.SIZE, Media.DATE_TAKEN, Media.DATE_ADDED, Media.DISPLAY_NAME, Media.BUCKET_DISPLAY_NAME};
+        JSONArray out = new JSONArray();
+        // Por defecto MediaStore ya excluye lo que está en la papelera.
+        try (Cursor c = getContentResolver().query(Media.getContentUri(MediaStore.VOLUME_EXTERNAL), cols, null, null, Media.DATE_ADDED + " DESC")) {
+            if (c == null) throw new IOException("MediaStore no responde");
+            while (c.moveToNext()) {
+                long taken = c.getLong(2);
+                out.put(new JSONObject()
+                        .put("id", c.getLong(0))
+                        .put("size", c.getLong(1))
+                        .put("date", taken > 0 ? taken : c.getLong(3) * 1000)
+                        .put("name", c.getString(4))
+                        .put("album", c.getString(5)));
+            }
+        }
+        return out.toString();
+    }
+
+    // ---------- Puente con el juego ----------
+
+    private boolean has(String permission) {
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void emit(String type, String value) {
+        runOnUiThread(() -> web.evaluateJavascript("nativeEvent('" + type + "'," + value + ")", null));
+    }
+
+    private class Bridge {
+        @JavascriptInterface
+        public String access() {
+            if (has(Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE))
+                return "full";
+            if (Build.VERSION.SDK_INT >= 34 && has(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED))
+                return "partial";
+            return "none";
+        }
+
+        @JavascriptInterface
+        public void requestAccess() {
+            runOnUiThread(() -> {
+                String main = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
+                // Tras varias negativas Android ya no pregunta: solo queda abrir los ajustes.
+                if (asked && "none".equals(access()) && !shouldShowRequestPermissionRationale(main)) {
+                    startActivityForResult(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)), ASK);
+                    return;
+                }
+                asked = true;
+                requestPermissions(Build.VERSION.SDK_INT >= 34
+                        ? new String[]{main, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED}
+                        : new String[]{main}, ASK);
+            });
+        }
+
+        /** Android enseña su propia confirmación antes de mover nada a la papelera. */
+        @JavascriptInterface
+        public void trash(String json) {
+            try {
+                JSONArray ids = new JSONArray(json);
+                List<Uri> uris = new ArrayList<>();
+                for (int i = 0; i < ids.length(); i++) uris.add(uri(Long.parseLong(ids.getString(i))));
+                PendingIntent p = MediaStore.createTrashRequest(getContentResolver(), uris, true);
+                startIntentSenderForResult(p.getIntentSender(), TRASH, null, 0, 0, 0);
+            } catch (Exception e) {
+                Log.e("PhotoSwipe", "Falló la papelera", e);
+                emit("trash", "false");
+            }
+        }
+
+        @JavascriptInterface
+        public void vibrate(int ms) {
+            Vibrator v = getSystemService(Vibrator.class);
+            if (v != null && v.hasVibrator())
+                v.vibrate(VibrationEffect.createOneShot(Math.max(1, Math.min(ms, 200)), VibrationEffect.DEFAULT_AMPLITUDE));
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == ASK) emit("access", "true");
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code == TRASH) emit("trash", result == RESULT_OK ? "true" : "false");
+        if (code == ASK) emit("access", "true");
+    }
+}
