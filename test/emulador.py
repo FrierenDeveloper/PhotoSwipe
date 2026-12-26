@@ -240,4 +240,9 @@ shot = Image.open(io.BytesIO(subprocess.run(['adb', 'exec-out', 'screencap', '-p
 r, g, b = shot.getpixel((shot.width // 2, shot.height // 2))
 print('Color en el centro de la carta:', (r, g, b))
 assert r > 180 and b < 80, 'La carta muestra la miniatura (baja resolución), no la foto original'
-print('Nitidez: la carta muestra la foto original')
+print('Nitidez: pantalla', adb('wm', 'size').strip(), adb('wm', 'density').strip())
+sizes = subprocess.run(['adb', 'logcat', '-d', 'PhotoSwipe:I', '*:S'], capture_output=True, text=True).stdout
+big = [tuple(map(int, m)) for m in re.findall(r'foto pedida \d+: entregada (\d+)x(\d+)', sizes)]
+for line in sorted({l.split('PhotoSwipe: ')[1] for l in sizes.splitlines() if 'foto pedida' in l}):
+    print('Nitidez:', line)
+assert max(min(s) for s in big) >= 720, f'Las fotos grandes se entregan pequeñas: {big}'
