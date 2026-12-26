@@ -139,7 +139,7 @@ function meet() { // presentación del jefe, con el reloj parado
   show('boss');
   castle($('hall'), Math.round($('hall').clientWidth / 6), Math.round($('hall').clientHeight / 6));
   paint($('bossSprite'), run.boss);
-  $('bossName').textContent = f.name; $('bossRule').textContent = `${f.d} Vida: ${num(run.target)}. Tienes ${run.cards} cartas.`;
+  $('bossName').textContent = f.name; $('bossRule').textContent = `${f.d}\nVida ${num(run.target)}, ${run.cards} cartas`;
   sfx.roar(); buzz(70);
 }
 $('fight').onclick = () => { show('game'); deal(); intro(); };
@@ -151,6 +151,8 @@ function hitBoss(r, del, x) {
     if (slain) { crumble(f, cells, W); foe.classList.add('dead'); sfx.slay(); buzz(120); again($('table'), 'shake'); }
     else if (r.block) { again(foe, 'block'); sfx.clank(); }
     else { again(foe, 'hurt'); sfx.hit(); }
+    if (r.revived) { toast('¡Se ha vuelto a levantar!', 1300); sfx.roar(); }
+    else if (r.healed) toast(`Recupera ${num(r.healed)} de vida`, 900);
   });
 }
 function intro() {
@@ -159,7 +161,7 @@ function intro() {
   if (run.boss) {
     const c = $('arena').querySelector('canvas');
     castle(c, Math.round(c.clientWidth / 3), Math.round(c.clientHeight / 3));
-    paint($('foe'), run.boss); $('foe').className = 'sprite'; $('foeName').textContent = E.BOSSES[run.boss].name.replace(/^El /, '');
+    paint($('foe'), run.boss); $('foe').className = 'sprite'; $('foeName').textContent = E.BOSSES[run.boss].name.replace(/^(El|La) /, '');
     return;
   }
   toast(`Consigue ${num(run.target)} puntos en ${run.cards} cartas`, 1600);
@@ -253,7 +255,7 @@ function decide(del) {
   sfx[del ? 'del' : 'keep'](run.streak); if (r.crit) sfx.crit();
   buzz(hot ? 45 : 14);
   if (run.boss) hitBoss(r, del, x);
-  const pop = el('div', 'pop' + (hot ? ' hot' : ''), `+${num(r.pts)}`); $('table').append(pop); setTimeout(() => pop.remove(), 850);
+  const pop = el('div', 'pop' + (hot ? ' hot' : ''), r.miss ? '¡Parado!' : `+${num(r.pts)}`); $('table').append(pop); setTimeout(() => pop.remove(), 850);
   again($('multText'), 'bump');
 
   cur = next; next = null; save();
@@ -303,7 +305,8 @@ function loop(t) {
       if (heat <= 0) {
         const c = E.cool(run); arm(); hud(); save();
         if (c === 'shield') toast('Baño de paro: racha a salvo', 900);
-        else { sfx.cool(); if (run.boss) { again($('foe'), 'strike'); again($('table'), 'shake'); buzz(30); } }
+        else { sfx.cool(); if (run.boss) { again($('foe'), 'strike'); again($('table'), 'shake'); buzz(30); }
+          if (c === 'heal') toast('Le crece otra cabeza', 900); }
       }
     }
     const f = heat === Infinity ? 1 : run.streak ? Math.min(heat / heatMax, 1) : 0;

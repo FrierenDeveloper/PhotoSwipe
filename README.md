@@ -2,7 +2,7 @@
 
 App de Android para limpiar la galería deslizando fotos: izquierda borra, derecha guarda.
 Cada partida es un roguelike corto: superas la meta de puntos de la ronda, eliges una de tres
-mejoras al azar y cada tercera ronda te enfrentas a un jefe medieval en pixel art, cuya vida bajas
+mejoras al azar y cada tercera ronda te enfrentas a uno de 20 jefes medievales en pixel art, cuya vida bajas
 con cada foto que decides.
 
 - **Galería: una foto por carta.** Los grupos (hasta 9 fotos por gesto) solo salen en la *Papelera*,

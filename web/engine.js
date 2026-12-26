@@ -35,9 +35,23 @@ export const UP = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
 export const BOSSES = {
   trol: { name: 'El Trol', d: 'Tiene un 35 % más de vida.', win: 'El Trol te ha aplastado', life: 1.35 },
   campanero: { name: 'Fray Campana', d: 'Su reloj enfría la racha casi el doble de rápido.', win: 'Fray Campana te ha dejado sin tiempo' },
-  nigromante: { name: 'El Nigromante', d: 'Apaga tu mejora Luz roja.', win: 'El Nigromante te ha maldecido' },
+  nigromante: { name: 'El Nigromante', d: 'Apaga tu mejora Luz roja.', win: 'El Nigromante te ha maldecido', needs: 'mult' },
   verdugo: { name: 'El Verdugo', d: 'Te corta dos cartas.', win: 'El Verdugo ha dictado sentencia' },
   caballero: { name: 'El Caballero Negro', d: 'Su escudo para la mitad de tus 3 primeros golpes.', win: 'El Caballero Negro sigue en pie' },
+  esqueleto: { name: 'El Rey Esqueleto', d: 'La primera vez que cae, se levanta con un 25 % de vida.', win: 'El Rey Esqueleto suma otro a su corte' },
+  bruja: { name: 'La Bruja', d: 'Su hechizo deja en la mitad lo que suma tu racha.', win: 'La Bruja te ha convertido en sapo' },
+  vampiro: { name: 'El Vampiro', d: 'Cada 3 cartas recupera un 8 % de vida.', win: 'El Vampiro ha cenado bien' },
+  golem: { name: 'El Gólem', d: 'Su piedra para un 30 % de cada golpe, pero tienes 2 cartas más.', win: 'El Gólem ni se ha inmutado' },
+  arana: { name: 'La Araña', d: 'Sus redes anulan tu mejora Flash.', win: 'La Araña te ha envuelto', needs: 'crit' },
+  rata: { name: 'El Rey Rata', d: 'Te roba la racha antes de empezar.', win: 'El Rey Rata te ha desvalijado' },
+  gargola: { name: 'La Gárgola', d: 'Se vuelve de piedra y para uno de cada 4 golpes.', win: 'La Gárgola vuelve a su cornisa' },
+  minotauro: { name: 'El Minotauro', d: 'Si la racha se enfría, la pierdes entera.', win: 'El Minotauro te ha embestido' },
+  hidra: { name: 'La Hidra', d: 'Si la racha se enfría, le crece otra cabeza: recupera un 12 % de vida.', win: 'La Hidra tenía más cabezas que tú' },
+  lobo: { name: 'El Hombre Lobo', d: 'Con cada carta se vuelve más rápido y te deja menos tiempo.', win: 'El Hombre Lobo te ha dado caza' },
+  alquimista: { name: 'El Alquimista', d: 'Sus pócimas alteran tus golpes: de la mitad a vez y media.', win: 'El Alquimista te ha hecho oro' },
+  espectro: { name: 'El Espectro', d: 'Uno de cada 6 golpes lo atraviesa sin hacerle nada.', win: 'El Espectro te ha helado la sangre' },
+  bufon: { name: 'El Bufón', d: 'Tus golpes impares hacen la mitad de daño; los pares, vez y media.', win: 'El Bufón ríe el último' },
+  rey: { name: 'El Rey Loco', d: 'Con racha menor de 6, tus golpes hacen la mitad.', win: 'El Rey Loco te manda al calabozo' },
   dragon: { name: 'El Dragón', d: 'Tiene un 30 % más de vida, y la racha se enfría antes.', win: 'El Dragón te ha achicharrado', life: 1.3 },
 };
 
@@ -70,15 +84,18 @@ export function newRun(seed, mode = 'galeria') {
 
 export function startRound(run) {
   run.round++;
-  // Un jefe cada 3 rondas, sin repetir el anterior; cada 9, el Dragón.
-  const last = run.lastBoss;
+  // Un jefe cada 3 rondas, sin repetir en toda la partida mientras queden; cada 9, el Dragón.
+  const met = (run.met ||= []);
+  const free = Object.keys(BOSSES).filter(b => b !== 'dragon' && !met.includes(b) && (!BOSSES[b].needs || lv(run, BOSSES[b].needs)));
+  if (free.length < 2) met.splice(0, met.length - 1);
   run.boss = run.round % 9 === 0 ? 'dragon' : run.round % 3 === 0
-    ? pick(run, Object.keys(BOSSES).filter(b => b !== 'dragon' && b !== last && (b !== 'nigromante' || lv(run, 'mult')))) : null;
-  if (run.boss) run.lastBoss = run.boss;
-  run.cards = 10 + 2 * lv(run, 'extra') - (run.boss === 'verdugo' ? 2 : 0);
+    ? pick(run, free) : null;
+  if (run.boss && run.boss !== 'dragon') met.push(run.boss);
+  run.revived = false;
+  run.cards = 10 + 2 * lv(run, 'extra') + ({ verdugo: -2, golem: 2 }[run.boss] || 0);
   run.done = 0;
   run.score = 0;
-  run.streak = Math.floor(run.streak / 2); // cada ronda arranca con media racha
+  run.streak = run.boss === 'rata' ? 0 : Math.floor(run.streak / 2); // cada ronda arranca con media racha
   run.shields = lv(run, 'shield');
   run.target = goal(run.round, run.boss, run.mode);
   run.phase = 'play';
@@ -94,17 +111,40 @@ export function goal(round, boss, mode) {
 export function windowFor(run, photos) {
   if (lv(run, 'calm')) return Infinity;
   const s = (4.5 + 1.5 * lv(run, 'time')) * (1 + 0.35 * (photos - 1));
-  return s * ({ campanero: 0.55, dragon: 0.75 }[run.boss] || 1);
+  return s * ({ campanero: 0.55, dragon: 0.75, lobo: Math.max(0.4, 1 - 0.06 * run.done) }[run.boss] || 1);
 }
 export function cool(run) {
   if (!run.streak) return 'none';
   if (run.shields > 0) { run.shields--; return 'shield'; }
-  run.streak = Math.floor(run.streak / 2);
+  run.streak = run.boss === 'minotauro' ? 0 : Math.floor(run.streak / 2);
+  if (run.boss === 'hidra' && heal(run, 0.12)) return 'heal';
   return 'cool';
 }
 
+// Un jefe se cura quitándote puntos de la ronda (los del total de la partida no se tocan).
+function heal(run, part) {
+  const n = Math.min(run.score, Math.round(run.target * part));
+  run.score -= n;
+  return n;
+}
+
+// Cuánto daño deja pasar cada jefe a un golpe.
+function guard(run) {
+  const n = run.done;
+  switch (run.boss) {
+    case 'caballero': return n <= 3 ? 0.5 : 1;
+    case 'golem': return 0.7;
+    case 'gargola': return n % 4 ? 1 : 0;
+    case 'espectro': return rand(run) < 1 / 6 ? 0 : 1;
+    case 'alquimista': return 0.5 + rand(run);
+    case 'bufon': return n % 2 ? 0.5 : 1.5;
+    case 'rey': return run.streak < 6 ? 0.5 : 1;
+    default: return 1;
+  }
+}
+
 export const mult = run =>
-  1 + (run.boss === 'nigromante' ? 0 : 0.5 * lv(run, 'mult')) + run.streak * (0.1 + 0.05 * lv(run, 'step'));
+  1 + (run.boss === 'nigromante' ? 0 : 0.5 * lv(run, 'mult')) + run.streak * (0.1 + 0.05 * lv(run, 'step')) * (run.boss === 'bruja' ? 0.5 : 1);
 
 const HEAVY = 4e6;
 export const bombEvery = run => [0, 8, 6, 4][lv(run, 'bomb')];
@@ -140,18 +180,23 @@ export function play(run, photos, deletedPhotos) {
   let chips = 0;
   for (const p of photos) chips += 10 + 4 * lv(run, 'base') + (lv(run, 'big') && p.size > HEAVY ? 8 : 0);
   const m = mult(run);
-  const crit = rand(run) < 0.15 * lv(run, 'crit');
+  const crit = rand(run) < 0.15 * lv(run, 'crit') && run.boss !== 'arana';
   const every = [0, 5, 3][lv(run, 'echo')];
   const echo = every > 0 && run.done % every === 0;
-  const block = run.boss === 'caballero' && run.done <= 3;
-  const pts = Math.round(chips * m * (block ? 0.5 : 1) * (crit ? 3 : 1) * (echo ? 2 : 1) * 1.5 ** lv(run, 'gold'));
+  const pass = guard(run);
+  const pts = Math.round(chips * m * pass * (crit ? 3 : 1) * (echo ? 2 : 1) * 1.5 ** lv(run, 'gold'));
   run.score += pts;
   run.total += pts;
+  let healed = 0, revived = false;
+  if (run.boss === 'esqueleto' && won(run) && !run.revived) {
+    run.revived = revived = true;
+    run.score = Math.round(run.target * 0.75);
+  } else if (run.boss === 'vampiro' && run.done % 3 === 0 && !won(run)) healed = heal(run, 0.08);
   run.deleted += deletedPhotos.length;
   run.kept += photos.length - deletedPhotos.length;
   run.bytes += deletedPhotos.reduce((s, p) => s + p.size, 0);
   if (lv(run, 'bomb')) run.charge = Math.min(run.charge + 1, bombEvery(run));
-  return { pts, crit, echo, block, mult: m };
+  return { pts, crit, echo, block: pass < 1, miss: pass === 0, healed, revived, mult: m };
 }
 
 export const roundOver = run => run.done >= run.cards || (!!run.boss && won(run)); // un jefe sin vida acaba la ronda

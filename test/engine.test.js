@@ -69,13 +69,13 @@ test('En serie saca seguidas las fotos cercanas', () => {
   const pool = [0, 900000, 3000].map((date, i) => ({ id: i, date: 1e9 + date, size: 1 }));
   assert.deepEqual([1, 2, 3].map(() => E.draw(run, pool)[0].id), [0, 2, 1]);
 });
-test('jefes: cada 3 rondas, sin repetir, y el Dragón cada 9', () => {
+test('jefes: cada 3 rondas, sin repetir en la partida, y el Dragón cada 9', () => {
   for (let k = 1; k < 200; k++) {
-    const run = E.newRun(k); let prev = null;
+    const run = E.newRun(k); const met = [];
     while (run.round < 27) {
       E.startRound(run);
       assert.equal(!!run.boss, run.round % 3 === 0);
-      if (run.boss) { assert.equal(run.boss === 'dragon', run.round % 9 === 0); assert.notEqual(run.boss, prev); prev = run.boss; }
+      if (run.boss) { assert.equal(run.boss === 'dragon', run.round % 9 === 0); if (run.boss !== 'dragon') { assert.ok(!met.includes(run.boss)); met.push(run.boss); } }
     }
   }
 });
@@ -91,4 +91,45 @@ for (const mode of ['galeria', 'papelera']) test('equilibrio ' + mode, t => {
   const q = p => r[Math.floor(p * 499)];
   t.diagnostic('ronda final p10/p50/p90: ' + [.1, .5, .9].map(p => q(p).round) + ' · fotos p50: ' + (q(.5).deleted + q(.5).kept));
   assert.ok(q(.05).round >= 3); assert.ok(q(.5).round >= 7 && q(.5).round <= 25); assert.ok(q(1).round < 60);
+});
+
+const fight = (boss, target) => { const run = E.newRun(4); run.boss = boss; run.target = target; run.streak = 0; return run; };
+const one = photos(1);
+test('hay 20 jefes con nombre, truco y despedida', () => {
+  assert.equal(Object.keys(E.BOSSES).length, 20);
+  for (const b of Object.values(E.BOSSES)) assert.ok(b.name && b.d && b.win);
+});
+test('trucos de los jefes', () => {
+  let r = fight('esqueleto', 11);
+  assert.equal(E.play(r, one, []).revived, true); assert.equal(E.won(r), false);
+  E.play(r, one, []); assert.equal(E.won(r), true);
+  r = fight('gargola', 999); assert.deepEqual([1, 2, 3, 4].map(() => E.play(r, one, []).miss), [false, false, false, true]);
+  r = fight('vampiro', 200); const h = [1, 2, 3].map(() => E.play(r, one, []).healed); assert.deepEqual(h, [0, 0, 16]);
+  r = fight('minotauro', 999); r.streak = 9; E.cool(r); assert.equal(r.streak, 0);
+  r = fight('hidra', 100); r.streak = 4; r.score = 50; assert.equal(E.cool(r), 'heal'); assert.equal(r.score, 38);
+  r = fight('bruja', 999); r.streak = 10; assert.equal(E.mult(r), 1.5);
+  r = fight('lobo', 999); const a = E.windowFor(r, 1); r.done = 5; assert.ok(E.windowFor(r, 1) < a);
+  r = fight('rey', 999); assert.equal(E.play(r, one, []).pts, 6); r.streak = 5; assert.equal(E.play(r, one, []).pts, 16);
+});
+// Todos parten de la misma situación (ronda 6, 5 mejoras): ninguno debe ser imposible ni un regalo.
+test('equilibrio entre jefes', t => {
+  const rate = {};
+  for (const b of Object.keys(E.BOSSES)) if (b !== 'dragon') {
+    let w = 0;
+    for (let i = 0; i < 600; i++) {
+      const run = E.newRun(i + 1);
+      for (let k = 0; k < 5; k++) { const o = E.offer(run); E.buy(run, o[Math.floor(E.rand(run) * o.length)]); }
+      run.streak = 12; run.round = 5;
+      // fuerza al jefe elegido dejándolo como único disponible
+      run.met = Object.keys(E.BOSSES).filter(x => x !== b && x !== 'dragon');
+      const need = E.BOSSES[b].needs; if (need && !E.lv(run, need)) E.buy(run, need);
+      E.startRound(run); assert.equal(run.boss, b);
+      const pool = photos(60);
+      while (!E.roundOver(run)) { if (E.rand(run) < 0.1 * 4.5 / Math.min(E.windowFor(run, 1), 99)) E.cool(run); E.play(run, E.draw(run, pool), []); }
+      w += E.won(run);
+    }
+    rate[b] = Math.round(w / 6);
+  }
+  t.diagnostic('victorias %: ' + JSON.stringify(rate));
+  for (const [b, v] of Object.entries(rate)) assert.ok(v >= 35 && v <= 97, `${b}: ${v} %`);
 });
