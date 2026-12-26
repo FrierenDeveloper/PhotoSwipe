@@ -456,6 +456,7 @@ function finish(empty) {
   if (empty || !E.won(run)) return over(empty);
   sfx.win(); buzz(60); sparks(innerWidth / 2, innerHeight * .3, 90, ['#ffd23f', '#fff6ec', '#7be0c3'], 1.6);
   if (run.boss) run.rerolls++;
+  if (!E.merchant(run)) return nextRound();
   run.phase = 'shop'; run.offer = E.offer(run); save(); shop();
 }
 function shop() {

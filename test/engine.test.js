@@ -20,7 +20,7 @@ function sim(seed, mode, { pace = 3, smart = true } = {}) {
     }
     if (!E.won(run)) break;
     const o = E.offer(run);
-    if (o.length) E.buy(run, smart ? o[Math.floor(roll() * o.length)] : o[0]);
+    if (o.length && E.merchant(run)) E.buy(run, smart ? o[Math.floor(roll() * o.length)] : o[0]);
     E.startRound(run);
   }
   return run;
@@ -63,6 +63,9 @@ test('los corazones se recuperan entre rondas y la poción cura del todo', () =>
 test('una emboscada nunca acaba la partida', () => {
   const run = E.newRun(1); run.hp = 1; run.done = 1; E.ambush(run, { kind: 'gato', colors: {} });
   E.attack(run); assert.equal(run.hp, 1);
+});
+test('el mercader sale tras la primera ronda y tras cada jefe', () => {
+  assert.deepEqual(Array.from({ length: 12 }, (_, i) => i + 1).filter(round => E.merchant({ round })), [1, 3, 6, 9, 12]);
 });
 test('ofertas sin repetir y hasta agotar mejoras', () => {
   const run = E.newRun(9);
@@ -150,7 +153,7 @@ test('equilibrio entre jefes', t => {
     let w = 0;
     for (let i = 0; i < 600; i++) {
       const run = E.newRun(i + 1);
-      for (let k = 0; k < 5; k++) { const o = E.offer(run); E.buy(run, o[Math.floor(E.rand(run) * o.length)]); }
+      for (let k = 0; k < 2; k++) { const o = E.offer(run); E.buy(run, o[Math.floor(E.rand(run) * o.length)]); }
       run.streak = 12; run.round = 5;
       // fuerza al jefe elegido dejándolo como único disponible
       run.met = Object.keys(E.BOSSES).filter(x => x !== b && x !== 'dragon');

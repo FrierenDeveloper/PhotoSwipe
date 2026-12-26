@@ -140,7 +140,7 @@ export function startRound(run) {
 }
 
 export function goal(round, boss, mode) {
-  const g = (mode === 'papelera' ? 175 * 1.35 ** (round - 1) : 90 * 1.27 ** (round - 1)) * (BOSSES[boss]?.life || 1) * (boss && boss !== 'foto' ? 0.9 : 1);
+  const g = (mode === 'papelera' ? 175 * 1.28 ** (round - 1) : 90 * 1.22 ** (round - 1)) * (BOSSES[boss]?.life || 1) * (boss && boss !== 'foto' ? 0.9 : 1);
   const unit = g < 1000 ? 5 : g < 10000 ? 50 : 500;
   return Math.round(g / unit) * unit;
 }
@@ -249,6 +249,8 @@ export function play(run, photos, deletedPhotos, quick = false) {
 }
 
 export const dead = run => run.hp <= 0;
+// El mercader no sale siempre: tras la primera ronda y al vencer a cada jefe.
+export const merchant = run => run.round === 1 || run.round % 3 === 0;
 export const roundOver = run => dead(run) || run.done >= run.cards || won(run); // un enemigo sin vida acaba la ronda
 export const won = run => run.score >= run.target;
 
