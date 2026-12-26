@@ -46,6 +46,10 @@ def find(pattern, wait=40):
                 return (x1 + x2) // 2, (y1 + y2) // 2
         time.sleep(1)
     print(crashed())
+    print('Proceso de la app:', adb('pidof', 'app.photoswipe') or 'ninguno')
+    for line in adb('logcat', '-b', 'events,system,main', '-d').splitlines():
+        if re.search(r'photoswipe|am_proc_died|am_kill|am_crash|am_anr|wm_.*(resume|pause|focus|finish|task_to_front)|lowmemorykiller|START u0|renderer', line, re.I):
+            print('DIAG', line[:260])
     print(subprocess.run(['adb', 'logcat', '-d', 'PhotoSwipe:V', 'chromium:V', 'AndroidRuntime:E', '*:S'], capture_output=True, text=True).stdout)
     sys.exit(f'No aparece {pattern!r}. En pantalla: {[s for s in seen if s]}')
 
