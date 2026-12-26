@@ -54,14 +54,17 @@ async function open(source) {
     byId = new Map(all.map(p => [p.id, p]));
     load();
     halt(); halt = index(all, src.url, store, 'photoswipe.huellas.' + src.kind.replace(/[^a-z]/g, ''));
-    const bin = src.trash ? all : await sources.trash.list().catch(() => []);
-    $('tabTrash').textContent = 'Papelera' + (bin.length ? ` (${num(bin.length)})` : '');
     toast(fotos(all.length), 900);
     return true;
   } catch (e) { console.error(e); toast('No se pudieron leer las fotos', 2500); return false; }
 }
 const pending = () => marked.size + (src.trash ? kept.size : 0); // decidido pero sin aplicar
 const fresh = () => all.filter(p => !kept.has(p.id) && !marked.has(p.id));
+
+async function countTrash() {
+  const n = (src.trash ? all : await sources.trash.list().catch(() => [])).length;
+  $('tabTrash').textContent = 'Papelera' + (n ? ` (${num(n)})` : '');
+}
 
 async function home() {
   show('home'); travel(src?.trash ? 'castillo' : 'aldea');
@@ -85,6 +88,7 @@ async function home() {
     }
   }
   if (src) {
+    if (src.kind !== 'carpeta') countTrash();
     const left = fresh().length;
     if (left) b.prepend(btn(run ? `Seguir en la ronda ${run.round}` : 'Jugar', () => run ? resume() : begin()));
     if (pending()) b.append(btn(reviewText(), review, true));
@@ -100,6 +104,9 @@ async function home() {
   }
 }
 const reviewText = () => src.trash ? `Revisar ${num(pending())} decididas` : `Revisar ${num(marked.size)} para borrar`;
+// Android puede reiniciar la app mientras pregunta por el permiso: al volver se comprueba otra vez.
+window.woke = () => { if (native && !src && native.access() !== 'none') start(true); };
+
 async function start(first) {
   if (native && native.access() === 'none') return home();
   if (await open((src ? src.trash : store.get('photoswipe.last') === 'trash') ? sources.trash : sources.gallery)) {

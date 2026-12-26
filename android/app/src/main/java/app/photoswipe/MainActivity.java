@@ -110,6 +110,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        web.evaluateJavascript("window.woke && woke()", null);
     }
 
     @Override
