@@ -130,30 +130,41 @@ footer{display:flex;align-items:center;justify-content:center;gap:clamp(6px,2.6v
 @media(prefers-reduced-motion:reduce){#deck[data-hex] .tile>img{animation:none!important}}
 
 /* Jefes */
-#arena{margin-top:4px}
-#plate{padding:4px 10px 6px;background:#1a0710d9;border:3px solid var(--ink);box-shadow:0 0 0 3px #b5812a;margin:3px;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;font-size:18px;line-height:1}
-#plate b{font:400 27px/.95 Jacquard,serif;color:var(--gold)}
-#plate span{grid-column:1/-1;justify-self:end}
-#ring{display:flex;align-items:flex-end;justify-content:space-between;--z:3px}
-#ring .sprite{--z:3px}
-#mid{flex:1;display:grid;justify-items:center;gap:3px;padding-bottom:6px;font-size:16px;line-height:1}
-#hearts{display:flex;flex-wrap:wrap;justify-content:center;gap:1px}
-#hearts .px{width:24px;height:24px}
+/* Combate: el monstruo, gigante, asoma por encima de la foto; el caballero ataca desde abajo. */
+#plate{padding:4px 8px 5px;background:#1a0710d9;border:3px solid var(--ink);box-shadow:0 0 0 3px #b5812a;margin:3px;display:grid;grid-template-columns:auto 1fr auto auto;column-gap:8px;align-items:center;font-size:17px;line-height:1}
+#plate b{font:400 25px/.95 Jacquard,serif;color:var(--gold)}
+#plate .info{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;margin-top:3px}
+#plate #mute{width:34px;height:30px;min-height:0;padding:2px}
+#plate #mute .px{width:22px;height:22px}
+#plate #menu{min-height:30px;padding:2px 8px;font-size:18px}
+#stage{--z:var(--fz,5px);display:flex;justify-content:center;height:calc(32*var(--z));position:relative;z-index:3;pointer-events:none}
+#stage .sprite{--z:var(--fz,5px);filter:drop-shadow(0 6px 0 #0006)}
+#game footer{display:grid;grid-template-columns:104px 1fr;column-gap:8px;align-items:end;position:relative}
+#me{grid-row:1/3;width:128px;height:96px;margin:0 -24px 0 -10px;position:relative;z-index:22;animation:none;pointer-events:none}
+#status{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;line-height:1;min-width:0;padding-bottom:4px}
+#status #streak{white-space:nowrap}
+#status #multText{font-size:28px}
+#keys{display:flex;justify-content:center;align-items:center;gap:10px}
+#hearts{display:flex;gap:1px}
+#hearts .px{width:21px;height:21px}
 #hearts .gone{filter:grayscale(1) brightness(.35)}
-#charge{width:min(100%,130px);height:12px;border:3px solid var(--ink);background:var(--stone);overflow:hidden}
+#charge{order:3;flex:1 0 100%;height:12px;border:3px solid var(--ink);background:var(--stone);overflow:hidden}
 #heat{display:block;width:100%;height:100%;background:var(--sun);transform-origin:0 0}
 #heat.low{background:var(--red)}
-#mid small{text-shadow:2px 2px 0 var(--ink)}
+#vfx{position:fixed;inset:0;width:100%;height:100%;z-index:23;pointer-events:none;image-rendering:pixelated}
+.shot{position:fixed;z-index:24;width:92px;height:92px;object-fit:cover;border:5px solid #f3dfb4;outline:3px solid var(--ink);pointer-events:none}
+
+/* La anunciadora */
+#ann{position:fixed;z-index:24;left:6px;top:calc(env(safe-area-inset-top) + 6px);display:flex;align-items:flex-start;gap:6px;pointer-events:none;max-width:calc(100% - 12px)}
+#ann i{width:64px;height:64px;flex:none;background-size:100% 100%;image-rendering:pixelated}
+#ann p{margin:4px 0 0;background:#fff6ec;color:var(--ink);border:4px solid #ff5fa2;outline:3px solid var(--ink);padding:5px 9px;font-size:19px;line-height:1.05;max-width:250px;opacity:0;transform:scale(.6);transform-origin:0 0;transition:opacity .15s,transform .15s}
+#ann.talk p{opacity:1;transform:none}
+#ann:not(.on){display:none}
 .windup{filter:drop-shadow(0 0 6px #ff3b3b);animation:windup .18s steps(2) infinite!important}
 @keyframes windup{50%{translate:3px 0}}
 .arrive{animation:arrive .5s steps(8) backwards}
 .beast.arrive{animation:arrive .5s steps(8) backwards,idle .84s .5s steps(1) infinite}
 @keyframes arrive{from{transform:translateX(180px)}}
-.swing{animation:swing .35s steps(5)}
-@keyframes swing{40%{translate:38px -4px;scale:1.18}}
-#ring .strike{animation:lungeL .5s steps(6)}
-#ring .beast.strike{animation:lungeL .5s steps(6),idle .84s .5s steps(1) infinite}
-@keyframes lungeL{45%{translate:-84px 6px;scale:1.45}}
 .dmg{position:fixed;z-index:25;translate:-50% 0;font-size:34px;line-height:1;color:#fff;-webkit-text-stroke:6px var(--ink);paint-order:stroke;pointer-events:none;animation:dmg .9s steps(10) forwards}
 .dmg.quick{color:var(--mint)}
 .dmg.huge{font-size:56px;color:var(--sun)}
@@ -183,7 +194,8 @@ footer{display:flex;align-items:center;justify-content:center;gap:clamp(6px,2.6v
 @keyframes enter{from{transform:translateX(330px)}}
 #bossRule{white-space:pre-line;margin-top:-24px;position:relative;font-size:24px}
 #boss .big{max-width:400px}
-@media(max-height:680px){#ring .sprite{--z:2px}#plate b{font-size:22px}#life{height:14px}#hearts .px{width:19px;height:19px}#mid small{display:none}}
+
+@media(max-height:700px){#plate b{font-size:21px}#plate{font-size:15px}#life{height:13px}#ann i{width:48px;height:48px}#ann p{font-size:17px}#me{width:104px;height:78px}#hearts .px{width:17px;height:17px}}
 
 /* El mercader */
 #shop,#over{justify-content:safe center;text-align:center}

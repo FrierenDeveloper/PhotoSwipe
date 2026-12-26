@@ -18,6 +18,7 @@ import android.os.Vibrator;
 import android.provider.MediaStore;
 import android.provider.MediaStore.Images.Media;
 import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
 import android.util.AtomicFile;
 import android.util.Log;
 import android.util.Size;
@@ -40,6 +41,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -97,6 +99,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (voice != null) { voice.shutdown(); voice = null; }
         web.destroy();
         super.onDestroy();
     }
@@ -213,7 +216,50 @@ public class MainActivity extends Activity {
         return new AtomicFile(new File(getFilesDir(), key.replaceAll("[^a-z.-]", "") + ".json"));
     }
 
+    /* La voz de la anunciadora: la síntesis del propio teléfono, con frases escritas en la app. */
+    private TextToSpeech voice;
+    private boolean voiceReady;
+    private String pending;
+
+    private void speak(String text) {
+        if (voice == null) {
+            pending = text;
+            voice = new TextToSpeech(this, status -> {
+                if (status != TextToSpeech.SUCCESS || voice == null) return;
+                voice.setLanguage(new Locale("es", "ES"));
+                voice.setPitch(1.45f);
+                voice.setSpeechRate(1.15f);
+                voiceReady = true;
+                if (pending != null) speak(pending);
+            });
+        } else if (voiceReady) {
+            pending = null;
+            voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "anunciadora");
+        } else pending = text;
+    }
+
+    private void hushVoice() {
+        pending = null;
+        if (voice != null) voice.stop();
+    }
+
+    @Override
+    protected void onPause() {
+        hushVoice();
+        super.onPause();
+    }
+
     private class Bridge {
+        @JavascriptInterface
+        public void say(String text) {
+            runOnUiThread(() -> speak(text));
+        }
+
+        @JavascriptInterface
+        public void hush() {
+            runOnUiThread(MainActivity.this::hushVoice);
+        }
+
         @JavascriptInterface
         public String load(String key) {
             try {

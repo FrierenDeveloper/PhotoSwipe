@@ -84,13 +84,6 @@ function noise(len, freq, vol) {
 }
 const scale = [0, 2, 4, 7, 9]; // pentatónica: la racha sube de nota
 const note = n => 330 * 2 ** ((scale[n % 5] + 12 * Math.min(2, Math.floor(n / 5))) / 12);
-// Proyectil de píxeles de la carta al jefe.
-export function bolt(from, to, color, done) {
-  if (calm) return done();
-  const t = .24;
-  for (let i = 0; i < 9; i++) bits.push({ x: from.x + R(-16, 16), y: from.y + R(-16, 16), vx: (to.x - from.x) / t, vy: (to.y - from.y) / t, g: 0, a: 0, va: 0, w: i ? 6 : 14, h: i ? 6 : 14, c: i % 3 ? color : '#fff6ec', life: t + i * .008 });
-  go(); setTimeout(done, t * 1000);
-}
 // Deshace un sprite en sus propios píxeles.
 export function crumble(box, cells, cols) {
   if (calm) return;

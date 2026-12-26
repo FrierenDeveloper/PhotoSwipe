@@ -1,3 +1,4 @@
+import { poses, draw, HERO_ACTIONS } from '../web/hero.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../web/engine.js';
@@ -212,4 +213,12 @@ test('silueta y colores de una figura', () => {
   const s = findSubject(cat, w, h); assert.equal(s.kind, 'perro'); assert.deepEqual(s.box, [30, 20, 70, 70]);
   assert.match(palette(rgba, w, s).a, /^#[0-9a-f]{6}$/);
   assert.equal(findSubject(new Uint8Array(w * h), w, h), null); assert.equal(findSubject(new Uint8Array(w * h).fill(15), w, h), null, 'si llena la foto no hay silueta');
+});
+test('el caballero: cada acción tiene varios fotogramas y todos caben', () => {
+  for (const a of HERO_ACTIONS) {
+    const list = poses(a); assert.ok(list.length >= 6, `${a}: ${list.length}`);
+    const frames = list.map(draw);
+    assert.ok(new Set(frames.map(f => JSON.stringify(f))).size >= 5, `${a}: sin movimiento`);
+    for (const f of frames) assert.ok(f.flat().filter(Boolean).length > 500, a);
+  }
 });

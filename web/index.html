@@ -23,25 +23,27 @@
   </main>
 
   <main id="game" class="screen" hidden>
-    <header>
-      <div class="row"><b id="roundName"></b><button id="menu" class="ghost">Salir</button></div>
-      <div id="arena">
-        <div id="plate"><b id="foeName"></b><div id="life"><i></i></div><span id="foeText"></span></div>
-        <div id="ring"><div class="sprite" id="me"></div><div id="mid"><div id="hearts"></div><div id="charge"><u id="heat"></u></div><small>Ataque enemigo</small></div><div class="sprite" id="foe"></div></div>
+    <header id="arena">
+      <div id="plate">
+        <b id="foeName"></b><div id="life"><i></i></div><button id="mute" class="round sm" aria-label="Sonido"></button><button id="menu" class="ghost">Salir</button>
+        <div class="info"><span id="roundName"></span><span id="foeText"></span></div>
+        <div class="info"><span id="cardsLeft"></span><span id="marked"></span></div>
       </div>
-      <div class="row small"><span id="cardsLeft"></span><span id="marked"></span></div>
+      <div id="stage"><div class="sprite" id="foe"></div></div>
     </header>
     <div id="table">
-      <div id="streak"><b id="multText">×1</b><span id="streakText"></span></div>
       <div id="deck"></div>
       <div id="flash"></div>
     </div>
     <footer>
-      <button id="undo" class="round sm" aria-label="Deshacer"></button>
-      <button id="del" class="round del" aria-label="Borrar"></button>
-      <button id="bomb" class="round sm" aria-label="Hoja de contactos" hidden></button>
-      <button id="keep" class="round keep" aria-label="Guardar"></button>
-      <button id="mute" class="round sm" aria-label="Sonido"></button>
+      <div class="sprite" id="me"></div>
+      <div id="status"><div id="hearts"></div><div id="charge"><u id="heat"></u></div><div id="streak"><b id="multText">×1</b><span id="streakText"></span></div></div>
+      <div id="keys">
+        <button id="undo" class="round sm" aria-label="Deshacer"></button>
+        <button id="del" class="round del" aria-label="Borrar"></button>
+        <button id="bomb" class="round sm" aria-label="Hoja de contactos" hidden></button>
+        <button id="keep" class="round keep" aria-label="Guardar"></button>
+      </div>
     </footer>
   </main>
 
@@ -76,6 +78,7 @@
     <div id="grid"></div>
     <div class="dock"><p id="reviewNote"></p><button id="commit" class="big"></button></div>
   </main>
+  <div id="ann" aria-live="polite"><i></i><p></p></div>
   <div id="toast" role="status"></div>
 </div>
 <canvas id="fx" aria-hidden="true"></canvas>

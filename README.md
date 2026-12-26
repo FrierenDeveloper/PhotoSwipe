@@ -13,6 +13,10 @@ con cada foto que decides.
   borres desde ahí hasta el siguiente jefe se elimina para siempre, sin papelera (tras revisarlo y confirmarlo).
 - **Jefes que estorban.** Algunos difuminan, tiñen, tapan o mueven un poco la foto; con el dedo encima se ve limpia (el enemigo no espera).
 - **Reliquias con medida.** El mercader sale tras la primera ronda y la tercera, y después al vencer a cada jefe (cada 5 rondas).
+- **La pelea se ve.** El monstruo, gigante, asoma sobre la foto y se lanza a zarpazos cuando ataca. Tu caballero
+  tiene seis ataques animados: tajo, estocada, bola de fuego, fotazo, torbellino y rayo.
+- **Yumi, la anunciadora gyaru.** Saluda y comenta la partida con globos y la voz del teléfono (se calla con el
+  botón de sonido). Son frases escritas en la app: sin IA ni conexión.
 - **Cada ronda es un combate.** Tienes corazones y el enemigo ataca cada pocos segundos: su contador no se
   reinicia al golpear. Decidir en menos de dos segundos y encadenar rachas pega más fuerte. Si no decides nada
   durante dos ataques, el juego se pausa.

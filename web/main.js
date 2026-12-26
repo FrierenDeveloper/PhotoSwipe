@@ -5,7 +5,10 @@ import { scene, landOf, icon } from './scene.js';
 import { family, index, link } from './similar.js';
 import { beast, COLORS } from './beasts.js';
 import { reveal, leap } from './reveal.js';
-import { bolt, crumble, sparks, shred, sfx, buzz, setMuted, calm } from './fx.js';
+import { crumble, sparks, shred, sfx, buzz, setMuted, calm } from './fx.js';
+import * as hero from './hero.js';
+import * as yumi from './announcer.js';
+import { attack, claws, ATTACKS } from './attacks.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
@@ -43,6 +46,7 @@ let muted = store.get('photoswipe.mute') === '1';
 
 function show(id) {
   screen = id; $('toast').classList.remove('on');
+  $('ann').classList.toggle('on', ['home', 'game', 'shop', 'over'].includes(id)); // en la presentación del jefe y al revisar no estorba
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
 }
 let toastT;
@@ -113,7 +117,9 @@ const reviewText = () => src.trash ? `Revisar ${num(pending())} decididas` : `Re
 // Android puede reiniciar la app mientras pregunta por el permiso: al volver se comprueba otra vez.
 window.woke = () => { if (native && !src && native.access() !== 'none') start(true); };
 
+let greeted = false;
 async function start(first) {
+  if (!greeted) { greeted = true; setTimeout(() => screen === 'home' && yumi.say('hola'), 700); }
   if (native && native.access() === 'none') return home();
   if (await open((src ? src.trash : store.get('photoswipe.last') === 'trash') ? sources.trash : sources.gallery)) {
     if (!first || !cut || !run) return home();
@@ -137,6 +143,7 @@ function begin() {
 // Revancha: el mismo jefe con las mismas fotos en el mismo orden. A cambio, lo que se borre
 // desde ese momento hasta el siguiente jefe no va a la papelera.
 function rematch() {
+  yumi.say('revancha');
   const v = revenge; revenge = null;
   run = JSON.parse(v.run); run.permanent = true;
   history = []; cur = next = nextEl = null;
@@ -170,6 +177,9 @@ function enter() {
   show('game'); save(); deal(); intro();
 }
 const art = r => r.boss === 'foto' ? beast(r.wild) : r.boss ? sprite(r.boss) : beast({ kind: r.minion, colors: COLORS[r.minion] });
+// El monstruo, todo lo grande que quepa sin quitarle sitio a la foto.
+const size = () => $('game').style.setProperty('--fz', `${Math.max(3, Math.floor(Math.min((innerWidth - 24) / 48, innerHeight * .24 / 36)))}px`);
+addEventListener('resize', size);
 const paint = (node, id) => { const a = id === 'enemy' ? art(run) : sprite(id); node.style.backgroundImage = `url(${a.url})`; node.classList.toggle('beast', !!a.n); };
 // Algunos jefes estorban la vista. Con el dedo sobre la foto siempre se ve limpia.
 const HEXES = {
@@ -190,14 +200,17 @@ function meet() { // presentación del jefe, con el reloj parado
   sfx.roar(); buzz(70);
 }
 $('fight').onclick = () => { show('game'); save(); deal(); intro(); };
-function hitEnemy(r, del, x) {
-  const foe = $('foe'), b = $('deck').getBoundingClientRect(), f = foe.getBoundingClientRect(), slain = E.won(run), wild = run.boss === 'foto', cells = art(run).cells;
-  again($('me'), 'swing');
-  bolt({ x: b.left + b.width / 2 + x, y: b.top + b.height * .4 }, { x: f.left + f.width / 2, y: f.top + f.height / 2 }, del ? '#ff6a5a' : '#7be0c3', () => {
+let swings = 0;
+function hitEnemy(r, del, photo) {
+  const foe = $('foe'), f = foe.getBoundingClientRect(), slain = E.won(run), wild = run.boss === 'foto', cells = art(run).cells;
+  // Los ataques van rotando; el golpe de racha y el crítico traen el rayo. Lanzar la foto, solo al borrar.
+  const turn = ATTACKS.filter(k => k !== 'rayo' && (del && photo || k !== 'foto'));
+  const kind = r.crit || r.combo ? 'rayo' : turn[swings++ % turn.length];
+  attack(kind, { hero: $('me'), foe, photo }, () => {
     if (screen !== 'game') return;
     foe.classList.remove('strike', 'hurt', 'block');
     if (slain && wild) { again(foe, 'yield'); sfx.slay(); buzz(60); }
-    else if (slain) { crumble(f, cells, W); foe.classList.add('dead'); sfx.slay(); buzz(120); again($('table'), 'shake'); banner(run.boss ? '¡Jefe derrotado!' : '¡Victoria!'); flash('gold'); }
+    else if (slain) { crumble(f, cells, W); foe.classList.add('dead'); sfx.slay(); buzz(120); again($('table'), 'shake'); banner(run.boss ? '¡Jefe derrotado!' : '¡Victoria!'); flash('gold'); yumi.say(run.boss ? 'jefeKO' : 'victoria'); }
     else if (r.block) { again(foe, 'block'); sfx.clank(); }
     else { again(foe, 'hurt'); sfx.hit(); if (r.crit || r.combo) { again($('table'), 'shake'); flash('white'); buzz(60); } }
     const n = el('div', 'dmg' + (r.crit || r.combo ? ' huge' : r.quick ? ' quick' : ''), r.miss ? '¡Parado!' : `-${num(r.pts)}`);
@@ -210,10 +223,11 @@ function intro() {
   if (run) travel(landOf(run.round));
   if (screen !== 'game') return; // sin fotos, deal() ya ha terminado la partida
   $('roundName').textContent = `Ronda ${run.round}${run.permanent ? ' · sin papelera' : ''}`;
-  paint($('me'), 'cronista'); $('me').className = 'sprite';
+  size(); $('me').className = 'sprite'; hero.play($('me'));
   $('foe').className = 'sprite arrive'; paint($('foe'), 'enemy'); $('foeName').textContent = E.foe(run).name.replace(/^(El|La) /, '');
   missed = 0; arm(); hud();
-  if (!run.boss) { toast(`¡${E.foe(run).name} te corta el paso!`, 1500); sfx.roar(); }
+  if (!run.boss) { sfx.roar(); yumi.say('ronda'); }
+  else if (run.boss !== 'foto' && !run.done) yumi.say('jefe');
   heat += 1.6; // la entrada no cuenta para el ataque
 }
 function banner(text) { document.querySelector('.banner')?.remove(); const n = el('div', 'banner', text); $('table').append(n); setTimeout(() => n.remove(), 1100); }
@@ -224,12 +238,13 @@ let missed = 0, shownAt = 0; // dos golpes sin decidir nada: pausa.
 function strikeBack() {
   const c = E.attack(run), foe = $('foe'); arm(); save();
   foe.classList.remove('windup', 'hurt', 'block', 'arrive'); again(foe, 'strike'); sfx.roar();
+  claws(foe, cardEl, c === 'shield');
   const mine = run;
   setTimeout(() => {
     if (screen !== 'game' || run !== mine) return;
     hud();
-    if (c === 'shield') { again($('me'), 'block'); sfx.clank(); banner('¡Escudo!'); return; }
-    again($('me'), 'hurt'); again($('table'), 'shake'); flash('red'); sfx.cool(); buzz(150);
+    if (c === 'shield') { hero.play($('me'), 'escudo', 420); sfx.clank(); banner('¡Escudo!'); return; }
+    hero.play($('me'), 'dano', 420); yumi.say(run.hp === 1 ? 'peligro' : 'golpe'); again($('table'), 'shake'); flash('red'); sfx.cool(); buzz(150);
     banner(c === 'heal' ? '¡Le crece otra cabeza!' : '¡Te han dado!');
     if (E.dead(run)) { busy = true; setTimeout(() => { busy = false; finish(false); }, 900); }
   }, 260);
@@ -351,6 +366,7 @@ function decide(del) {
   const c = cardEl, gone = del ? cur.filter(p => !c.saved.has(p.id)) : [], stay = cur.filter(p => !gone.includes(p));
   const prey = E.canAmbush(run) && gone.find(p => preys.get(p.id));
   history.push({ run: JSON.stringify(run), photos: cur });
+  const thrown = del ? c.querySelector('.tile img')?.src : null;
   gone.forEach(p => { marked.add(p.id); if (run.permanent) doom.add(p.id); }); stay.forEach(p => kept.add(p.id));
   const r = E.play(run, cur, gone, performance.now() - shownAt < E.quickFor(cur.length) * 1000), x = c.x || (del ? -40 : 40), b = $('deck').getBoundingClientRect(), hot = r.crit || r.echo, fought = run.boss;
   if (prey && !E.roundOver(run) && (next || pool.length)) return spring(c, prey);
@@ -362,8 +378,9 @@ function decide(del) {
   sfx[del ? 'del' : 'keep'](run.streak); if (r.crit) sfx.crit();
   buzz(hot ? 45 : 14);
   missed = 0; paused = false;
-  hitEnemy(r, del, x);
-  if (r.combo) banner(`¡Golpe de racha ×${run.streak}!`);
+  hitEnemy(r, del, thrown);
+  if (r.combo) { banner(`¡Golpe de racha ×${run.streak}!`); yumi.say('combo'); }
+  else if (r.quick) yumi.say('rapido');
   again($('multText'), 'bump');
 
   cur = next; next = null; save();
@@ -434,7 +451,7 @@ async function spring(c, photo) {
   busy = false; c.remove();
   if (!ok()) return;
   again($('table'), 'shake'); deal(); arm(); heat += 2.6;
-  toast(`¡${E.foe(run).name}! ${E.foe(run).d}`, 2200);
+  toast(`¡${E.foe(run).name}! ${E.foe(run).d}`, 2200); yumi.say('emboscada');
 }
 
 function undo() {
@@ -497,7 +514,7 @@ function finish(empty) {
 }
 function shop() {
   if (!run.offer.length) return nextRound();
-  show('shop'); travel(landOf(run.round));
+  show('shop'); travel(landOf(run.round)); yumi.say('tienda');
   $('shopTitle').textContent = run.boss ? `${E.BOSSES[run.boss].name} ha caído` : `Ronda ${run.round} superada`;
   $('shopSub').textContent = `Te quedan ${run.hp} corazones. El mercader te ofrece una reliquia.`;
   $('offers').replaceChildren(...run.offer.map(id => {
@@ -515,6 +532,7 @@ function nextRound() { delete run.offer; E.startRound(run); save(); enter(); }
 function over(empty) {
   const r = run; run = null; if (empty || !E.BOSSES[r.boss]) revenge = null; save(); show('over');
   if (empty) { sfx.win(); sparks(innerWidth / 2, innerHeight * .3, 120, ['#ffd23f', '#fff6ec', '#7be0c3'], 1.8); } else { sfx.lose(); buzz(80); }
+  if (!empty) yumi.say('derrota');
   $('overTitle').textContent = empty ? (src.trash ? 'Papelera al día' : 'Galería al día') : E.BOSSES[r.boss] ? E.BOSSES[r.boss].win : `Hasta la ronda ${r.round}`;
   $('victor').hidden = empty || !E.BOSSES[r.boss]; if (!$('victor').hidden) paint($('victor'), r.boss);
   $('overSub').textContent = empty ? 'No queda ninguna foto por ver.' : `Ronda ${r.round}: ${E.dead(r) ? 'te has quedado sin corazones' : `al enemigo le quedaban ${num(r.target - r.score)} de vida`}. Pierdes las reliquias, pero la limpieza cuenta.`;
@@ -594,7 +612,7 @@ function keepInGallery(photos) {
 
 /* ---------- Controles ---------- */
 $('undo').innerHTML = icon('undo'); $('del').innerHTML = icon('trash'); $('keep').innerHTML = icon('heart');
-function paintMute() { setMuted(muted); $('mute').innerHTML = icon(muted ? 'mute' : 'sound'); $('mute').ariaPressed = muted; }
+function paintMute() { setMuted(muted); yumi.setVoice(muted); $('mute').innerHTML = icon(muted ? 'mute' : 'sound'); $('mute').ariaPressed = muted; }
 $('mute').onclick = () => { muted = !muted; store.set('photoswipe.mute', muted ? '1' : '0'); paintMute(); };
 $('del').onclick = () => decide(true); $('keep').onclick = () => decide(false);
 $('undo').onclick = undo; $('bomb').onclick = bomb;
