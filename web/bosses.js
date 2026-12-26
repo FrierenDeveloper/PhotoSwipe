@@ -1,8 +1,25 @@
-// Jefes en pixel art, dibujados por código sobre una rejilla de 48×36.
+// Personajes en pixel art, dibujados por código sobre una rejilla de 48×36.
 // m() pinta en espejo, r() un rectángulo suelto, o() una elipse, l() una línea en espejo (o solo a la derecha). El contorno y la luz se añaden solos.
 export const W = 48, H = 36;
 
 const art = {
+  cronista({ m, r, o, l }) { // protagonista: un caballero con una cámara por yelmo
+    r(15, 17, 18, 15, '#8f1d2c'); r(33, 1, 3, 3, '#e23b4e'); r(34, 3, 5, 4, '#e23b4e'); r(36, 6, 4, 6, '#c4283a'); r(37, 11, 2, 3, '#a81e30');
+    m(18, 28, 5, 6, '#6b7288'); m(17, 32, 6, 2, '#3d4254'); r(17, 17, 14, 12, '#2f6f9c'); r(23, 17, 2, 12, '#ffd98a'); r(19, 21, 10, 2, '#ffd98a'); r(17, 26, 14, 2, '#6b4326');
+    m(12, 17, 6, 4, '#aab2c8'); m(12, 21, 4, 5, '#6b7288');
+    r(15, 4, 18, 12, '#8d95aa'); r(15, 4, 18, 3, '#aab2c8'); r(15, 13, 18, 3, '#4d5368'); r(18, 1, 5, 3, '#e23b4e'); r(27, 5, 4, 2, '#fff6b0');
+    o(24, 10, 6, 6, '#3d4254'); o(24, 10, 4.5, 4.5, '#1a2440'); o(24, 10, 3, 3, '#3f8fc4'); r(22, 8, 2, 2, '#eafff8'); r(26, 11, 1, 1, '#7be0c3');
+    r(3, 14, 13, 16, '#fff6ec'); r(5, 16, 9, 9, '#ff9a62'); r(5, 21, 9, 4, '#2f4b63'); r(8, 19, 3, 2, '#2f4b63'); r(11, 17, 2, 2, '#fff3c4');
+    r(38, 2, 3, 19, '#dfe5ee'); r(40, 2, 1, 19, '#9aa3ad'); r(35, 21, 9, 2, '#e0a93a'); r(38, 23, 3, 4, '#6b4326'); r(38, 27, 3, 2, '#e0a93a'); r(33, 21, 4, 5, '#6b7288');
+  },
+  mercader({ m, r, o }) { // vende las reliquias entre rondas
+    m(3, 4, 2, 30, '#6b4326'); r(5, 8, 38, 18, '#4a1430');
+    o(24, 21, 10, 9, '#2f7a5a'); r(22, 17, 4, 10, '#ffd98a'); m(12, 21, 5, 5, '#2f7a5a'); m(10, 23, 4, 3, '#d99a72');
+    o(24, 13, 6, 6, '#d99a72'); r(17, 7, 14, 4, '#7a2f8a'); r(19, 5, 10, 3, '#7a2f8a'); r(23, 6, 3, 3, '#ffd23f'); m(20, 12, 2, 2, '#1c1010'); r(23, 13, 2, 3, '#c77f58'); r(18, 16, 12, 2, '#3a1a14'); m(17, 15, 2, 2, '#3a1a14'); r(22, 18, 4, 3, '#3a1a14');
+    for (let i = 0; i < 11; i++) { const c = i % 2 ? '#fff6ec' : '#d8253f'; r(2 + i * 4, 0, 4, 6, c); r(3 + i * 4, 6, 2, 1, c); }
+    r(3, 26, 42, 8, '#8a5a34'); r(3, 26, 42, 2, '#a8763f'); for (const x of [13, 24, 35]) r(x, 28, 1, 6, '#5f3620');
+    r(7, 20, 3, 2, '#8a5a34'); r(6, 22, 5, 4, '#ff7ab8'); r(7, 23, 1, 1, '#fff'); r(37, 21, 5, 5, '#7be0c3'); r(38, 20, 3, 1, '#7be0c3'); r(38, 22, 1, 1, '#fff'); r(14, 24, 5, 2, '#fff6ec');
+  },
   trol({ m, r, o }) {
     m(16, 27, 5, 7, '#4f7a35'); m(15, 32, 6, 2, '#3c5e2a');           // piernas
     m(11, 16, 5, 9, '#6a9c45'); m(10, 23, 5, 5, '#5a8a3b');            // brazos
@@ -245,28 +262,4 @@ export function sprite(id) {
   // Segundo fotograma: el torso baja un píxel, como si respirase.
   for (const f of [0, 1]) for (const p of cells) { cx.fillStyle = p.c; cx.fillRect(p.x + f * W, p.y + (f && p.y < 24 ? 1 : 0), 1, 1); }
   return (cache[id] = { url: cv.toDataURL(), cells });
-}
-
-/** Fondo de castillo al anochecer, a baja resolución. */
-export function castle(cv, w, h) {
-  cv.width = w; cv.height = h;
-  const g = cv.getContext('2d'), box = (x, y, a, b, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(a), Math.round(b)); };
-  const floor = h - Math.max(7, Math.round(h * .12));
-  ['#2a0f33', '#4a1638', '#7a2038', '#b5393a', '#e06a3e'].forEach((c, i) => { // cielo en franjas con tramado
-    const y = Math.round(floor * i / 5), n = Math.ceil(floor / 5);
-    box(0, y, w, n + 1, c);
-    if (i) for (let x = 0; x < w; x += 2) { box(x, y - 1, 1, 1, c); box(x + 1, y - 3, 1, 1, c); }
-  });
-  const mx = Math.round(w * .76), my = Math.round(floor * .3), mr = Math.max(5, Math.round(h * .11));
-  for (let y = -mr; y <= mr; y++) { const a = Math.floor(Math.sqrt(mr * mr - y * y)); box(mx - a, my + y, a * 2, 1, '#ffd98a'); }
-  box(mx - mr / 2, my - 1, 2, 2, '#e8b45e'); box(mx + 1, my + mr / 3, 3, 1, '#e8b45e');
-  const wall = (x, y, a, c) => { box(x, y, a, floor - y, c); for (let i = 0; i < a; i += 4) box(x + i, y - 2, 2, 2, c); };
-  for (let x = 0; x < w; x += 36) wall(x + 14, floor * .62, 12, '#5a1a35');
-  wall(0, floor * .74, w, '#4a1430');
-  for (const x of [w * .06, w * .58, w * .88]) {
-    const a = 12, y = floor * .45; wall(x, y, a, '#35102a'); box(x + 5, y + 6, 2, 4, '#ffb02e');
-    box(x + 5, y - 11, 1, 9, '#1a0710'); box(x + 6, y - 11, 5, 3, '#e23b4e');
-  }
-  box(0, floor, w, h - floor, '#2b0f20'); box(0, floor, w, 1, '#6a3044');
-  for (let y = floor + 3, k = 0; y < h; y += 4, k++) { box(0, y, w, 1, '#1a0710'); for (let x = k % 2 * 5; x < w; x += 10) box(x, y - 3, 1, 3, '#1a0710'); }
 }

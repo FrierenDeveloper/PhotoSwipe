@@ -1,6 +1,7 @@
 import * as E from './engine.js';
-import { native, nativeTrash, canFolder, folder, demo, inspect } from './photos.js';
-import { sprite, castle, W } from './bosses.js';
+import { native, nativeTrash, canFolder, folder, demo, inspect, store } from './photos.js';
+import { sprite, W } from './bosses.js';
+import { scene, landOf, icon } from './scene.js';
 import { bolt, crumble, sparks, shred, sfx, buzz, setMuted, calm } from './fx.js';
 
 const $ = id => document.getElementById(id);
@@ -9,38 +10,28 @@ const num = n => Math.round(n).toLocaleString('es');
 const mb = b => b >= 1e9 ? (b / 1e9).toLocaleString('es', { maximumFractionDigits: 1 }) + ' GB' : (b / 1e6).toLocaleString('es', { maximumFractionDigits: b < 1e7 ? 1 : 0 }) + ' MB';
 const fotos = n => `${num(n)} ${n === 1 ? 'foto' : 'fotos'}`;
 
-const P = {
-  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', heart: 'M12 20C4 14 3 10 3 8a4.5 4.5 0 0 1 9-1 4.5 4.5 0 0 1 9 1c0 2-1 6-9 12Z',
-  undo: 'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3', sound: 'M4 9v6h4l5 4V5L8 9ZM17 9a4 4 0 0 1 0 6', mute: 'M4 9v6h4l5 4V5L8 9ZM17 10l4 4M21 10l-4 4',
-  pack: 'M8 4h12v12H8ZM4 8v12h12', series: 'M3 5h8v14H3ZM14 7h3v10h-3M20 9h1v6h-1', burst: 'M9 3h12v9H9ZM6 7v8h11M3 11v8h11', shots: 'M7 3h10v18H7ZM10 18h4M3 7v10M21 7v10', bomb: 'M4 4h4v4H4ZM10 4h4v4h-4ZM16 4h4v4h-4ZM4 10h4v4H4ZM10 10h4v4h-4ZM16 10h4v4h-4ZM4 16h4v4H4ZM10 16h4v4h-4ZM16 16h4v4h-4Z',
-  big: 'M5 20h14l-2-11H7ZM9 9a3 3 0 1 1 6 0', lens: 'M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12ZM15 15l6 6', base: 'M12 3l2.5 6 6.5.5-5 4.2 1.6 6.300L12 16.5 6.4 20 8 13.7 3 9.5 9.5 9Z',
-  mult: 'M8 15h8l-1-6a3 3 0 0 0-6 0ZM12 6V2M10 19h4M4 12H2M22 12h-2', step: 'M12 3c1 5 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 2-5 1-9Z', time: 'M12 6a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM12 10v4l3 2M10 2h4',
-  crit: 'M13 2 5 14h6l-1 8 9-13h-7Z', shield: 'M12 3l8 3c0 7-2 12-8 15C6 18 4 13 4 6Z', extra: 'M3 7h12v12H3ZM15 9h6v8h-6M7 7V4h4v3', echo: 'M4 5h16v14H4ZM4 9h16M4 15h16M9 5v4M15 5v4M9 15v4M15 15v4',
-  gold: 'M6 4h12l4 6-10 11L2 10ZM2 10h20M9 10l3 11 3-11', calm: 'M20 14A8.5 8.5 0 1 1 10 4a7 7 0 0 0 10 10Z',
-};
-const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`;
-
 /* ---------- Estado ---------- */
 const sample = native ? null : demo();
 const sources = native ? { gallery: native, trash: nativeTrash } : sample;
 let src, all = [], byId = new Map(), pool = [], run = null, cur = null, next = null;
 let kept = new Set(), marked = new Set(), stats = {}, history = [], seen = new Map();
-let heat = 0, heatMax = 1, screen = 'home', cardEl = null, nextEl = null, busy = false;
+let cut = false, heat = 0, heatMax = 1, screen = 'home', cardEl = null, nextEl = null, busy = false;
 
 const key = () => 'photoswipe.' + src.kind;
 function load() {
   let s = {};
-  try { s = JSON.parse(localStorage.getItem(key())) || {}; } catch {}
+  try { s = JSON.parse(store.get(key())) || {}; } catch {}
   kept = new Set((s.kept || []).filter(id => byId.has(id)));
   marked = new Set((s.marked || []).filter(id => byId.has(id)));
   stats = { best: 0, round: 0, freed: 0, gone: 0, ...s.stats };
+  cut = !!s.playing && Date.now() - s.at < 6e5; // se cerró a media partida hace poco
   run = s.run?.mode && (!s.run.boss || E.BOSSES[s.run.boss]) ? s.run : null;
 }
 function save() {
-  try { localStorage.setItem(key(), JSON.stringify({ kept: [...kept], marked: [...marked], stats, run })); } catch {}
+  store.set(key(), JSON.stringify({ kept: [...kept], marked: [...marked], stats, run, playing: screen === 'game', at: Date.now() }));
+  store.set('photoswipe.last', src.trash ? 'trash' : 'gallery');
 }
-let muted = false;
-try { muted = localStorage.getItem('photoswipe.mute') === '1'; } catch {}
+let muted = store.get('photoswipe.mute') === '1';
 
 function show(id) {
   screen = id; $('toast').classList.remove('on');
@@ -53,7 +44,7 @@ function btn(text, fn, alt) { const b = el('button', 'big' + (alt ? ' alt' : '')
 
 /* ---------- Inicio ---------- */
 async function open(source) {
-  toast('Revelando fotos…', 60000);
+  toast('Reuniendo tus fotos…', 60000);
   try {
     src = source;
     all = await src.list();
@@ -67,7 +58,7 @@ const pending = () => marked.size + (src.trash ? kept.size : 0); // decidido per
 const fresh = () => all.filter(p => !kept.has(p.id) && !marked.has(p.id));
 
 async function home() {
-  show('home');
+  show('home'); travel(src?.trash ? 'castillo' : 'aldea');
   const b = $('homeBtns'); b.replaceChildren();
   $('tabs').hidden = !src || src.kind === 'carpeta';
   $('tabGallery').ariaPressed = !src?.trash; $('tabTrash').ariaPressed = !!src?.trash;
@@ -103,18 +94,20 @@ async function home() {
   }
 }
 const reviewText = () => src.trash ? `Revisar ${num(pending())} decididas` : `Revisar ${num(marked.size)} para borrar`;
-async function start() {
+async function start(first) {
   if (native && native.access() === 'none') return home();
-  if (await open(src?.trash ? sources.trash : sources.gallery)) home();
+  if (await open((src ? src.trash : store.get('photoswipe.last') === 'trash') ? sources.trash : sources.gallery)) {
+    if (!first || !cut || !run) return home();
+    toast('Seguimos donde estabas', 1500); resume(); // Android cerró la app a media partida
+  }
 }
-async function decorate() {
-  const d = (sample || demo()).gallery, list = await d.list(), at = [['3%', '14%'], ['30%', '21%'], ['58%', '13%']];
-  $('line').innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 9Q50 28 100 9" fill="none" stroke="#2b0410" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
-  ['playa', 'gato', 'monte'].forEach(async (s, i) => {
-    const w = el('div', 'print'); w.style.cssText = `left:${at[i][0]};top:${at[i][1]};animation-delay:${-i * 1.7}s`;
-    const im = el('img'); im.alt = ''; im.src = await d.url(list.find(p => p.scene === s && !p.flaw)); w.append(im); $('line').append(w);
-  });
+// El paisaje de fondo cambia cada 3 rondas: aldea, bosque, castillo.
+let land = '';
+function travel(to, force) {
+  if (to === land && !force) return;
+  land = to; scene($('sky'), land, innerWidth > 700 ? 6 : 5);
 }
+addEventListener('resize', () => travel(land, true));
 
 /* ---------- Partida ---------- */
 function begin() {
@@ -137,7 +130,7 @@ const paint = (node, id) => { node.style.backgroundImage = `url(${sprite(id).url
 function meet() { // presentación del jefe, con el reloj parado
   const f = E.BOSSES[run.boss];
   show('boss');
-  castle($('hall'), Math.round($('hall').clientWidth / 6), Math.round($('hall').clientHeight / 6));
+  travel(landOf(run.round));
   paint($('bossSprite'), run.boss);
   $('bossName').textContent = f.name; $('bossRule').textContent = `${f.d}\nVida ${num(run.target)}, ${run.cards} cartas`;
   sfx.roar(); buzz(70);
@@ -156,11 +149,10 @@ function hitBoss(r, del, x) {
   });
 }
 function intro() {
+  if (run) travel(landOf(run.round));
   if (screen !== 'game') return; // sin fotos, deal() ya ha terminado la partida
   $('roundName').textContent = `Ronda ${run.round}`;
   if (run.boss) {
-    const c = $('arena').querySelector('canvas');
-    castle(c, Math.round(c.clientWidth / 3), Math.round(c.clientHeight / 3));
     paint($('foe'), run.boss); $('foe').className = 'sprite'; $('foeName').textContent = E.BOSSES[run.boss].name.replace(/^(El|La) /, '');
     return;
   }
@@ -199,7 +191,7 @@ function build(photos, behind) {
     t.append(im); c.append(t);
   });
   const cap = el('div', 'cap');
-  cap.append(el('span', '', n > 1 ? `${n} fotos. Toca las que quieras salvar` : new Date(photos[0].date).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })),
+  cap.append(el('span', '', n > 1 ? `${n} fotos. Toca para salvar` : new Date(photos[0].date).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })),
     el('span', '', mb(photos.reduce((s, p) => s + p.size, 0))));
   c.append(cap, el('div', 'stamp d', 'Borrar'), el('div', 'stamp k', src.trash ? 'Recuperar' : 'Guardar'));
   c.querySelectorAll('.stamp').forEach(s => { s.ariaHidden = 'true'; }); // ya están los botones
@@ -304,7 +296,7 @@ function loop(t) {
       heat -= dt;
       if (heat <= 0) {
         const c = E.cool(run); arm(); hud(); save();
-        if (c === 'shield') toast('Baño de paro: racha a salvo', 900);
+        if (c === 'shield') toast('El escudo salva tu racha', 900);
         else { sfx.cool(); if (run.boss) { again($('foe'), 'strike'); again($('table'), 'shake'); buzz(30); }
           if (c === 'heal') toast('Le crece otra cabeza', 900); }
       }
@@ -326,9 +318,9 @@ function finish(empty) {
 }
 function shop() {
   if (!run.offer.length) return nextRound();
-  show('shop');
-  $('shopTitle').textContent = run.boss ? `${E.BOSSES[run.boss].name} cae derrotado` : `Ronda ${run.round} superada`;
-  $('shopSub').textContent = `${num(run.score)} de ${num(run.target)} puntos. Elige una mejora.`;
+  show('shop'); travel(landOf(run.round));
+  $('shopTitle').textContent = run.boss ? `${E.BOSSES[run.boss].name} ha caído` : `Ronda ${run.round} superada`;
+  $('shopSub').textContent = `${num(run.score)} de ${num(run.target)} puntos. El mercader te ofrece una reliquia.`;
   $('offers').replaceChildren(...run.offer.map(id => {
     const u = E.UP[id], b = el('button', 'offer ' + u.r), i = el('div', 'ic'); i.innerHTML = icon(id);
     const l = E.lv(run, id);
@@ -346,7 +338,7 @@ function over(empty) {
   if (empty) { sfx.win(); sparks(innerWidth / 2, innerHeight * .3, 120, ['#ffd23f', '#fff6ec', '#7be0c3'], 1.8); } else { sfx.lose(); buzz(80); }
   $('overTitle').textContent = empty ? (src.trash ? 'Papelera al día' : 'Galería al día') : r.boss ? E.BOSSES[r.boss].win : `Hasta la ronda ${r.round}`;
   $('victor').hidden = empty || !r.boss; if (!$('victor').hidden) paint($('victor'), r.boss);
-  $('overSub').textContent = empty ? 'No queda ninguna foto por ver.' : `Ronda ${r.round}: te faltaron ${num(r.target - r.score)} puntos. Pierdes las mejoras, pero la limpieza cuenta.`;
+  $('overSub').textContent = empty ? 'No queda ninguna foto por ver.' : `Ronda ${r.round}: te faltaron ${num(r.target - r.score)} puntos. Pierdes las reliquias, pero la limpieza cuenta.`;
   $('overStats').replaceChildren(...[['Puntos', num(r.total) + (r.total >= stats.best && r.total ? ' ★' : '')], ['Mejor racha', r.bestStreak], ['Para borrar', num(r.deleted)], ['Ocupan', mb(r.bytes)]].map(([a, b]) => { const d = el('div'); d.append(el('dt', '', a), el('dd', '', b)); return d; }));
   $('overBtns').replaceChildren(...[
     pending() && btn(reviewText(), review),
@@ -406,19 +398,19 @@ function forget(photos) {
 // Lo recuperado cuenta como guardado: la galería no vuelve a preguntar por ello.
 function keepInGallery(photos) {
   const k = 'photoswipe.' + sources.gallery.kind;
-  try { const s = JSON.parse(localStorage.getItem(k)) || {}; s.kept = [...new Set([...(s.kept || []), ...photos.map(p => p.id)])]; localStorage.setItem(k, JSON.stringify(s)); } catch {}
+  try { const s = JSON.parse(store.get(k)) || {}; s.kept = [...new Set([...(s.kept || []), ...photos.map(p => p.id)])]; store.set(k, JSON.stringify(s)); } catch {}
 }
 
 /* ---------- Controles ---------- */
 $('undo').innerHTML = icon('undo'); $('del').innerHTML = icon('trash'); $('keep').innerHTML = icon('heart');
 function paintMute() { setMuted(muted); $('mute').innerHTML = icon(muted ? 'mute' : 'sound'); $('mute').ariaPressed = muted; }
-$('mute').onclick = () => { muted = !muted; try { localStorage.setItem('photoswipe.mute', muted ? '1' : '0'); } catch {} paintMute(); };
+$('mute').onclick = () => { muted = !muted; store.set('photoswipe.mute', muted ? '1' : '0'); paintMute(); };
 $('del').onclick = () => decide(true); $('keep').onclick = () => decide(false);
 $('undo').onclick = undo; $('bomb').onclick = bomb;
 $('tabGallery').onclick = async () => { if (await open(sources.gallery)) home(); };
 $('tabTrash').onclick = async () => { if (await open(sources.trash)) home(); };
 $('reroll').onclick = () => { if (run.rerolls) { run.rerolls--; run.offer = E.offer(run); save(); sfx.pick(); shop(); } };
-const leave = () => { if (busy) return; giveBack(); save(); home(); };
+const leave = () => { if (busy) return; giveBack(); show('home'); save(); home(); };
 $('menu').onclick = $('reviewBack').onclick = leave;
 window.goBack = () => { if (screen === 'home') return false; leave(); return true; }; // botón Atrás de Android
 addEventListener('keydown', e => {
@@ -428,4 +420,5 @@ addEventListener('keydown', e => {
 });
 window.debug = { get run() { return run; }, get marked() { return marked; }, get kept() { return kept; } };
 
-paintMute(); decorate(); start(); requestAnimationFrame(loop);
+paint($('hero'), 'cronista'); paint($('menace'), 'dragon'); paint($('merchant'), 'mercader');
+paintMute(); start(true); requestAnimationFrame(loop);

@@ -58,6 +58,10 @@ def tap(pattern):
     adb('input', 'tap', str(x), str(y))
     time.sleep(1.2)
 
+subprocess.run(['adb', 'root'], check=True)  # solo para poder forzar el cierre
+time.sleep(4)
+subprocess.run(['adb', 'wait-for-device'], check=True)
+
 images = lambda: len(re.findall(r'^Row:', adb('content', 'query', '--uri', 'content://media/external/images/media', '--projection', '_id'), re.M))
 
 for i, c in enumerate([(200, 40, 40), (40, 160, 90), (40, 80, 200)]):
@@ -81,7 +85,27 @@ tap('(?i)^allow all|^allow$')
 find(f'Quedan {n} fotos')
 tap('^Jugar$')
 time.sleep(2)
-for _ in range(n):
+tap('^Borrar$')
+
+# Android mata la app si Play Services se reinicia (el WebView usa su proveedor de fuentes).
+# Tiene que volver sola, a la misma partida y sin perder lo decidido.
+def pid():
+    return adb('pidof', 'app.photoswipe').strip()
+
+before = pid()
+adb('kill -9 $(pidof com.google.android.gms.persistent)')
+time.sleep(4)
+if pid() == before:
+    print('Play Services no ha arrastrado a la app: se mata a mano')
+    adb('kill', '-9', before)
+    time.sleep(4)
+find('Quedan 9 cartas')
+find('^1 para borrar')
+assert pid() and pid() != before, 'La app no se ha reabierto'
+print('Recuperada tras el cierre forzado:', before, '->', pid())
+time.sleep(2)
+
+for _ in range(n - 1):
     tap('^Borrar$')
 tap('^Revisar')
 tap('^Borrar \\d')

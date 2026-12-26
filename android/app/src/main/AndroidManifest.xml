@@ -11,7 +11,11 @@
         android:icon="@mipmap/icon"
         android:label="PhotoSwipe"
         android:theme="@style/App">
+        <!-- stateNotNeeded: el WebView usa el proveedor de fuentes de Google Play Services y Android mata
+             la app cuando ese servicio se reinicia. Así el sistema la reabre en vez de quitarla de la
+             pantalla; la partida sigue porque se guarda en cada gesto. -->
         <activity
+            android:stateNotNeeded="true"
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:exported="true"

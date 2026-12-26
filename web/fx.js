@@ -43,7 +43,7 @@ export function shred(card, dx, rot) {
   const W = card.offsetWidth, H = card.offsetHeight, c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
-  g.fillStyle = '#fff6ec'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#f3dfb4'; g.fillRect(0, 0, W, H);
   for (const t of card.querySelectorAll('.tile')) {
     const im = t.querySelector('img'), w = t.offsetWidth, h = t.offsetHeight;
     if (!im.naturalWidth) continue;

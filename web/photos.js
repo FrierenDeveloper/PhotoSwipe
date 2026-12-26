@@ -4,6 +4,13 @@ import { rand } from './engine.js';
 
 const isShot = s => /screenshot|captura|pantallazo/i.test(s || '');
 
+// Progreso. En Android va a un archivo de la app en el acto: el localStorage del WebView tarda
+// segundos en llegar al disco y se perdería lo último si el sistema mata el proceso.
+export const store = {
+  get(k) { try { return window.Native ? window.Native.load(k) || null : localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { window.Native ? window.Native.save(k, v) : localStorage.setItem(k, v); } catch {} },
+};
+
 /* ---------- Android: galería real a través de la app ---------- */
 const batches = async (photos, call) => {
   const done = [];
@@ -181,7 +188,7 @@ export function demo() {
   };
 }
 
-/* ---------- Lupa: borrosa, oscura o repetida ---------- */
+/* ---------- Bola de cristal: borrosa, oscura o repetida ---------- */
 const lc = document.createElement('canvas'); lc.width = lc.height = 128;
 const lg = lc.getContext('2d', { willReadFrequently: true });
 export function inspect(img, id, seen) {

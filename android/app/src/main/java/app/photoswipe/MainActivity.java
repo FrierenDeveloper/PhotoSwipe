@@ -17,9 +17,11 @@ import android.os.Vibrator;
 import android.provider.MediaStore;
 import android.provider.MediaStore.Images.Media;
 import android.provider.Settings;
+import android.util.AtomicFile;
 import android.util.Log;
 import android.util.Size;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -30,18 +32,23 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 
 /** Muestra el juego (assets) y le da acceso a la galería y a la papelera de Android. */
 public class MainActivity extends Activity {
     private static final String HOST = "photoswipe.local"; // nunca sale a la red: se responde aquí
     private static final int ASK = 1, TRASH = 2;
+    private static final ExecutorService DISK = Executors.newSingleThreadExecutor();
     private WebView web;
     private boolean asked;
 
@@ -49,7 +56,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
-        web.setBackgroundColor(getColor(R.color.red));
+        web.setBackgroundColor(getColor(R.color.night));
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
@@ -69,6 +76,13 @@ public class MainActivity extends Activity {
                     Log.w("PhotoSwipe", "No se pudo servir " + u, e);
                     return error(404);
                 }
+            }
+
+            /** Si Android descarta el proceso que pinta la página, se vuelve a abrir en vez de cerrar la app. */
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                recreate();
+                return true;
             }
 
             @Override
@@ -169,7 +183,37 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> web.evaluateJavascript("nativeEvent('" + type + "'," + value + ")", null));
     }
 
+    private AtomicFile file(String key) {
+        return new AtomicFile(new File(getFilesDir(), key.replaceAll("[^a-z.-]", "") + ".json"));
+    }
+
     private class Bridge {
+        @JavascriptInterface
+        public String load(String key) {
+            try {
+                // Por el mismo hilo que escribe: nunca lee algo a medias ni atrasado.
+                return DISK.submit(() -> new String(file(key).readFully(), StandardCharsets.UTF_8)).get();
+            } catch (Exception e) {
+                return ""; // primera vez
+            }
+        }
+
+        @JavascriptInterface
+        public void save(String key, String value) {
+            DISK.execute(() -> {
+                AtomicFile f = file(key);
+                FileOutputStream out = null;
+                try {
+                    out = f.startWrite();
+                    out.write(value.getBytes(StandardCharsets.UTF_8));
+                    f.finishWrite(out);
+                } catch (IOException e) {
+                    Log.e("PhotoSwipe", "No se pudo guardar " + key, e);
+                    f.failWrite(out);
+                }
+            });
+        }
+
         @JavascriptInterface
         public String access() {
             if (has(Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE))

@@ -27,10 +27,11 @@ que desinstalar la anterior (se pierden récords y la lista de fotos ya vistas, 
 | Archivo | Qué hace |
 |---|---|
 | `web/engine.js` | Reglas, mejoras, jefes y puntuación (sin DOM) |
-| `web/photos.js` | Fuentes de fotos: Android, carpeta, muestra. También la Lupa |
+| `web/photos.js` | Fuentes de fotos: Android, carpeta, muestra. También la Bola de cristal |
 | `web/fx.js` | Trituradora, chispas, sonido y vibración |
 | `web/main.js` | Pantallas y gestos |
-| `web/bosses.js` | Sprites de los jefes y castillo, dibujados por código |
+| `web/bosses.js` | Sprites del cronista, el mercader y los 20 jefes, dibujados por código |
+| `web/scene.js` | Paisajes (aldea, bosque, castillo) e iconos |
 | `android/` | Actividad nativa: WebView, MediaStore y papelera |
 
-Para añadir una mejora, inclúyela en `UPGRADES` y úsala con `lv(run, 'id')` donde actúe; su icono va en `P` de `main.js`.
+Para añadir una mejora, inclúyela en `UPGRADES` y úsala con `lv(run, 'id')` donde actúe; su icono va en `ICONS` de `scene.js`.
