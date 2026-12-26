@@ -79,6 +79,15 @@ for i, c in enumerate([(200, 40, 40), (40, 160, 90), (40, 80, 200)]):
         sys.exit('El almacenamiento del emulador no admite escrituras')
 adb('content', 'call', '--uri', 'content://media', '--method', 'scan_volume', '--arg', 'external_primary')
 time.sleep(3)
+# Una foto que ya estaba en la papelera antes de instalar la app.
+png('/tmp/vieja.png', (230, 180, 40))
+subprocess.run(['adb', 'push', '/tmp/vieja.png', '/sdcard/DCIM/Camera/vieja.png'], check=True)
+adb('content', 'call', '--uri', 'content://media', '--method', 'scan_volume', '--arg', 'external_primary')
+time.sleep(3)
+row = re.search(r'_id=(\d+)', adb('content', 'query', '--uri', 'content://media/external/images/media', '--projection', '_id', '--where', "\"_display_name='vieja.png'\""))
+print(adb('content', 'update', '--uri', f'content://media/external/images/media/{row[1]}', '--bind', 'is_trashed:i:1'))
+time.sleep(1)
+assert '.trashed-' in adb('ls', '-A', '/sdcard/DCIM/Camera'), 'No se ha podido preparar la papelera'
 n = images()
 assert n >= 3, f'MediaStore ve {n} fotos'
 
@@ -87,14 +96,28 @@ launch()
 tap('^Dar acceso')
 tap('(?i)^allow all|^allow$')
 find(f'Quedan {n} fotos')
+tap('^Papelera \\(1\\)$')
+find('Hay 1 foto en la papelera')
+tap('^Jugar$')
+time.sleep(2)
+assert not visible('No se puede mostrar'), 'La foto de la papelera no se ve'
+tap('^Borrar$')
+tap('^Revisar')
+tap('^Borrar 1 foto para siempre')
+tap('^Sí, borrar')
+tap('(?i)^allow$|^delete$')
+find('La papelera está vacía')
+print('La papelera anterior a la app se ve y se vacía')
+tap('^Galería$')
 tap('^Jugar$')
 time.sleep(2)
 tap('^Borrar$')
-if not visible('Quedan 9 cartas'):  # el emulador reinició Play Services justo al tocar: el toque no llegó
+# Si Play Services se reinicia justo al tocar, el toque puede no llegar; pero la app tiene que volver a la partida.
+find('Quedan (9|10) cartas')
+if visible('Quedan 10 cartas'):
     print('El toque no llegó; se repite')
-    find('Quedan 10 cartas')  # y aun así tiene que haber vuelto a la partida, no al inicio
     tap('^Borrar$')
-    find('Quedan 9 cartas')
+find('Quedan 9 cartas')
 
 # Android mata la app si Play Services se reinicia (el WebView usa su proveedor de fuentes).
 # Tiene que volver sola, a la misma partida y sin perder lo decidido.
@@ -130,7 +153,7 @@ def play(button):
     for _ in range((n + 1) // 2):  # en la papelera salen de 2 en 2
         tap(button)
 
-tap('^Papelera$')
+tap(f'^Papelera \\({n}\\)$')
 find(f'Hay {n} fotos en la papelera')
 play('^Recuperar$')
 tap('^Revisar')
@@ -148,7 +171,7 @@ tap('^Revisar')
 tap('^Borrar \\d')
 tap('(?i)^allow$|^move to trash$')
 find('No hay fotos')
-tap('^Papelera$')
+tap(f'^Papelera \\({n}\\)$')
 find(f'Hay {n} fotos en la papelera')
 play('^Borrar$')
 tap('^Revisar')

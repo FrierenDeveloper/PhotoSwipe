@@ -12,10 +12,9 @@ export const RARITY = {
 // kind "limpieza" acelera el borrado; "puntos" sube la puntuación.
 export const UPGRADES = [
   { id: 'pack', only: 'papelera', name: 'Hacha doble', max: 2, r: 'rara', kind: 'limpieza', d: 'Cada carta trae 1 foto más. Un gesto las decide todas.' },
-  { id: 'burst', only: 'papelera', name: 'Flechas gemelas', max: 1, r: 'rara', kind: 'limpieza', d: 'Las fotos hechas con segundos de diferencia salen juntas, hasta 9.' },
+  { id: 'burst', only: 'papelera', name: 'Flechas gemelas', max: 1, r: 'rara', kind: 'limpieza', d: 'Las fotos parecidas salen juntas, hasta 9.' },
   { id: 'shots', only: 'papelera', name: 'Red de pantallazos', max: 1, r: 'comun', kind: 'limpieza', d: 'Las capturas de pantalla salen de 6 en 6.' },
   { id: 'bomb', only: 'papelera', name: 'Catapulta', max: 3, r: 'epica', kind: 'limpieza', d: 'Botón que saca 9 fotos de golpe. Cada nivel lo recarga antes.' },
-  { id: 'series', only: 'galeria', name: 'Desfile', max: 1, r: 'comun', kind: 'limpieza', d: 'Las fotos hechas casi a la vez salen seguidas, una a una, para comparar.' },
   { id: 'big', name: 'Caza mayor', max: 1, r: 'comun', kind: 'limpieza', d: 'Salen antes las fotos que más ocupan, y dan +8 puntos.' },
   { id: 'lens', name: 'Bola de cristal', max: 1, r: 'comun', kind: 'limpieza', d: 'Avisa de fotos borrosas, oscuras o repetidas.' },
   { id: 'base', name: 'Filo templado', max: 5, r: 'comun', kind: 'puntos', d: '+4 puntos por foto.' },
@@ -151,23 +150,26 @@ export const bombEvery = run => [0, 8, 6, 4][lv(run, 'bomb')];
 export const bombReady = run => lv(run, 'bomb') > 0 && run.charge >= bombEvery(run);
 
 // Saca la siguiente carta (una o varias fotos) del mazo, modificándolo.
-export function draw(run, pool, sheet = false) {
+export function draw(run, pool, sheet = false, link = () => {}) {
   if (!pool.length) return null;
   let i = 0;
   if (lv(run, 'big')) for (let k = 1; k < pool.length; k++) if (pool[k].size > pool[i].size) i = k;
-  if (lv(run, 'series') && run.last) {
-    const k = pool.findIndex(p => Math.abs(p.date - run.last) <= 10000);
+  // Las parecidas a la anterior salen seguidas, para poder compararlas.
+  if (run.fam) {
+    const k = pool.findIndex(p => p.fam === run.fam);
     if (k >= 0) i = k;
   }
   const lead = pool.splice(i, 1)[0];
-  run.last = lead.date;
+  link(lead);
+  run.fam = lead.fam;
   const card = [lead];
   if (run.mode !== 'papelera') return card;
   const take = (max, ok) => {
     for (let k = 0; k < pool.length && card.length < max; k++) if (ok(pool[k])) card.push(...pool.splice(k--, 1));
   };
-  if (lv(run, 'burst')) take(9, p => Math.abs(p.date - lead.date) <= 10000);
+  if (lv(run, 'burst')) take(9, p => lead.fam && p.fam === lead.fam);
   if (lv(run, 'shots') && lead.shot) take(6, p => p.shot);
+  take(sheet ? 9 : 2 + lv(run, 'pack'), p => lead.fam && p.fam === lead.fam);
   take(sheet ? 9 : 2 + lv(run, 'pack'), () => true);
   return card;
 }

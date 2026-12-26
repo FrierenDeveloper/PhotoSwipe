@@ -2,6 +2,7 @@ import * as E from './engine.js';
 import { native, nativeTrash, canFolder, folder, demo, inspect, store } from './photos.js';
 import { sprite, W } from './bosses.js';
 import { scene, landOf, icon } from './scene.js';
+import { family, index, link } from './similar.js';
 import { bolt, crumble, sparks, shred, sfx, buzz, setMuted, calm } from './fx.js';
 
 const $ = id => document.getElementById(id);
@@ -15,6 +16,7 @@ const sample = native ? null : demo();
 const sources = native ? { gallery: native, trash: nativeTrash } : sample;
 let src, all = [], byId = new Map(), pool = [], run = null, cur = null, next = null;
 let kept = new Set(), marked = new Set(), stats = {}, history = [], seen = new Map();
+let halt = () => {}; // para el cálculo de parecidas
 let cut = false, heat = 0, heatMax = 1, screen = 'home', cardEl = null, nextEl = null, busy = false;
 
 const key = () => 'photoswipe.' + src.kind;
@@ -26,6 +28,7 @@ function load() {
   stats = { best: 0, round: 0, freed: 0, gone: 0, ...s.stats };
   cut = !!s.playing && Date.now() - s.at < 6e5; // se cerró a media partida hace poco
   run = s.run?.mode && (!s.run.boss || E.BOSSES[s.run.boss]) ? s.run : null;
+  if (run) for (const id in run.ups) if (!E.UP[id]) delete run.ups[id]; // mejoras de versiones anteriores
 }
 function save() {
   store.set(key(), JSON.stringify({ kept: [...kept], marked: [...marked], stats, run, playing: /game|boss|shop/.test(screen), at: Date.now() }));
@@ -50,6 +53,9 @@ async function open(source) {
     all = await src.list();
     byId = new Map(all.map(p => [p.id, p]));
     load();
+    halt(); halt = index(all, src.url, store, 'photoswipe.huellas.' + src.kind.replace(/[^a-z]/g, ''));
+    const bin = src.trash ? all : await sources.trash.list().catch(() => []);
+    $('tabTrash').textContent = 'Papelera' + (bin.length ? ` (${num(bin.length)})` : '');
     toast(fotos(all.length), 900);
     return true;
   } catch (e) { console.error(e); toast('No se pudieron leer las fotos', 2500); return false; }
@@ -63,7 +69,7 @@ async function home() {
   $('tabs').hidden = !src || src.kind === 'carpeta';
   $('tabGallery').ariaPressed = !src?.trash; $('tabTrash').ariaPressed = !!src?.trash;
   $('intro').textContent = src?.trash ? 'Aquí salen en grupos. Izquierda borra para siempre, derecha recupera. Toca una foto del grupo para salvarla.'
-    : 'Las fotos salen una a una. Izquierda borra, derecha guarda.';
+    : 'Las fotos salen una a una, y las parecidas, seguidas. Izquierda borra, derecha guarda.';
   const note = $('homeNote'); note.textContent = '';
   if (native) {
     const a = native.access();
@@ -107,7 +113,7 @@ function travel(to, force) {
   if (to === land && !force) return;
   land = to; scene($('sky'), land, innerWidth > 700 ? 6 : 5);
 }
-addEventListener('resize', () => travel(land, true));
+addEventListener('resize', () => { if (land) travel(land, true); });
 
 /* ---------- Partida ---------- */
 function begin() {
@@ -162,14 +168,20 @@ function intro() {
 }
 function giveBack() { pool.unshift(...(cur || []), ...(next || [])); cur = next = null; }
 
+const take = sheet => E.draw(run, pool, sheet, p => link(p, all));
+
 function deal() {
   const ready = nextEl; // ya tiene las imágenes cargadas
   document.querySelectorAll('#deck .card:not(.fly)').forEach(c => { if (c !== ready) c.remove(); });
-  cur ||= E.draw(run, pool);
+  cur ||= take();
   if (!cur) return finish(true);
-  if (!next && run.done + 1 < run.cards) next = E.draw(run, pool);
+  if (!next && run.done + 1 < run.cards) next = take();
   nextEl = next && build(next, true);
-  if (ready && ready.photos === cur) { cardEl = ready; cardEl.classList.replace('next', 'back'); }
+  if (ready && ready.photos === cur) {
+    cardEl = ready; cardEl.classList.replace('next', 'back');
+    const old = cardEl.querySelector('.strip');
+    if (old) { old.remove(); strip(cardEl, cur[0]); }
+  }
   else { ready?.remove(); cardEl = build(cur); $('deck').prepend(cardEl); }
   if (nextEl) $('deck').prepend(nextEl);
   arm(); hud();
@@ -191,6 +203,7 @@ function build(photos, behind) {
     src.url(p, n > 1 ? 720 : 1080).then(u => { im.src = u; }, () => im.onerror());
     t.append(im); c.append(t);
   });
+  if (n === 1 && !src.trash) strip(c, photos[0]);
   const cap = el('div', 'cap');
   cap.append(el('span', '', n > 1 ? `${n} fotos. Toca para salvar` : new Date(photos[0].date).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })),
     el('span', '', mb(photos.reduce((s, p) => s + p.size, 0))));
@@ -198,6 +211,33 @@ function build(photos, behind) {
   c.querySelectorAll('.stamp').forEach(s => { s.ariaHidden = 'true'; }); // ya están los botones
   drag(c);
   return c;
+}
+
+// Tira con las parecidas: se ven juntas, pero solo se decide la grande. Mantener pulsada una la enseña en grande.
+function strip(c, p) {
+  const fam = family(p, all);
+  if (fam.length < 2) return;
+  const s = el('div', 'strip'), big = c.querySelector('.tile');
+  c.style.gridTemplateRows = 'minmax(0,1fr) auto';
+  s.append(el('span', '', `Parecidas ${fam.indexOf(p) + 1} de ${fam.length}`));
+  const row = el('div'); s.append(row);
+  for (const q of fam) {
+    const b = el('button', q === p ? 'now' : marked.has(q.id) ? 'gone' : kept.has(q.id) ? 'stay' : ''), im = el('img');
+    b.ariaLabel = q === p ? 'La que estás decidiendo' : marked.has(q.id) ? 'Parecida, para borrar' : kept.has(q.id) ? 'Parecida, guardada' : 'Parecida, sin decidir';
+    im.alt = ''; src.url(q, 160).then(u => { im.src = u; }, () => {}); b.append(im); row.append(b);
+    if (q === p) continue;
+    let peek;
+    const end = () => { peek?.remove(); peek = null; };
+    b.onpointerdown = e => {
+      e.stopPropagation(); end();
+      peek = el('div', 'peek'); const g = el('img'); g.alt = ''; peek.append(g, el('div', 'tag', 'Comparando')); big.append(peek);
+      src.url(q, 1080).then(u => { g.src = u; }, () => {});
+      try { b.setPointerCapture(e.pointerId); } catch {}
+    };
+    b.onpointerup = b.onpointercancel = b.onlostpointercapture = end;
+  }
+  c.append(s);
+  requestAnimationFrame(() => { const w = row.querySelector('.now'); if (w) row.scrollLeft = w.offsetLeft - row.clientWidth / 2; });
 }
 
 function pose(c, x, y) {
@@ -266,7 +306,7 @@ function undo() {
 function bomb() {
   if (screen !== 'game' || busy || !E.bombReady(run)) return;
   giveBack(); run.charge = 0;
-  cur = E.draw(run, pool, true); history = []; save();
+  cur = take(true); history = []; save();
   sfx.pick(); buzz(30); again($('table'), 'shake'); deal();
 }
 

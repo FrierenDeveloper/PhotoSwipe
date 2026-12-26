@@ -7,6 +7,9 @@ con cada foto que decides.
 
 - **Galería: una foto por carta.** Los grupos (hasta 9 fotos por gesto) solo salen en la *Papelera*,
   donde se borran para siempre o se recuperan, y tocar una foto del grupo la salva.
+- **Las parecidas, juntas.** Copias, ráfagas y tomas de la misma escena salen seguidas y con una tira
+  para compararlas, pero cada una se decide por separado.
+- **La papelera es la de Android**, así que incluye lo que ya había antes de instalar la app.
 - **Nada se borra al deslizar.** Las fotos se marcan, las repasas en una cuadrícula y Android pide
   confirmación antes de moverlas a su papelera (30 días para recuperarlas).
 - **Guardar puntúa igual que borrar**, para que el juego no te empuje a tirar fotos buenas.
@@ -28,6 +31,7 @@ que desinstalar la anterior (se pierden récords y la lista de fotos ya vistas, 
 |---|---|
 | `web/engine.js` | Reglas, mejoras, jefes y puntuación (sin DOM) |
 | `web/photos.js` | Fuentes de fotos: Android, carpeta, muestra. También la Bola de cristal |
+| `web/similar.js` | Huellas para encontrar fotos iguales o parecidas |
 | `web/fx.js` | Trituradora, chispas, sonido y vibración |
 | `web/main.js` | Pantallas y gestos |
 | `web/bosses.js` | Sprites del cronista, el mercader y los 20 jefes, dibujados por código |

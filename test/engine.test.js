@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../web/engine.js';
+import { alike, distance, family, fingerprint, link } from '../web/similar.js';
 
 const photos = n => Array.from({ length: n }, (_, i) => ({ id: 'p' + i, size: 1e6 + i, date: i * 60000, shot: i % 5 === 0 }));
 
@@ -37,10 +38,10 @@ test('las cartas no pierden ni duplican fotos', () => {
   assert.equal(new Set(seen.map(p => p.id)).size, 200);
   assert.equal(seen.length, 200);
 });
-test('ráfaga agrupa por hora', () => {
+test('la mejora de grupo junta las parecidas', () => {
   const run = E.newRun(3, 'papelera'); run.ups.burst = 1;
-  const pool = [0, 3000, 900000, 8000].map((date, i) => ({ id: i, date, size: 1 }));
-  assert.deepEqual(E.draw(run, pool).map(p => p.id), [0, 1, 3]);
+  const pool = ['a', 'b', 'a', 'a', 'c'].map((fam, id) => ({ id, fam, date: 0, size: 1 }));
+  assert.deepEqual(E.draw(run, pool).map(p => p.id), [0, 2, 3]);
 });
 test('el escudo salva la racha una vez', () => {
   const run = E.newRun(1); run.streak = 8; run.shields = 1;
@@ -64,10 +65,23 @@ test('en la galería cada carta es una sola foto', () => {
   const r2 = E.newRun(6);
   for (let i = 0; i < 300; i++) for (const id of E.offer(r2)) assert.notEqual(E.UP[id].only, 'papelera');
 });
-test('En serie saca seguidas las fotos cercanas', () => {
-  const run = E.newRun(3); run.ups.series = 1;
-  const pool = [0, 900000, 3000].map((date, i) => ({ id: i, date: 1e9 + date, size: 1 }));
-  assert.deepEqual([1, 2, 3].map(() => E.draw(run, pool)[0].id), [0, 2, 1]);
+test('en la galería las parecidas salen seguidas, de una en una', () => {
+  const run = E.newRun(3), pool = ['a', undefined, 'a', undefined, 'a'].map((fam, id) => ({ id, fam, date: 0, size: 1 }));
+  assert.deepEqual([1, 2, 3, 4, 5].map(() => E.draw(run, pool).map(p => p.id)), [[0], [2], [4], [1], [3]]);
+});
+test('parecidas: copias exactas, misma escena y copias lejanas', () => {
+  const h = [1, 2, 3, 4], near = [1, 2, 3, 0x0fff0004 | 0], far = [~1, ~2, 3, 4];
+  const p = (o) => ({ size: Math.random() * 1e6 + 1e6, date: 0, hash: h, ...o });
+  assert.equal(distance(h, h), 0);
+  assert.ok(alike(p({ size: 5e5, hash: null }), p({ size: 5e5, date: 9e9, hash: null })), 'mismo tamaño exacto');
+  assert.ok(alike(p(), p({ date: 60000, hash: near })), 'misma escena');
+  assert.ok(!alike(p(), p({ date: 9e9, hash: near })), 'algo distinta y de otro día');
+  assert.ok(alike(p(), p({ date: 9e9 })), 'misma imagen reenviada otro día');
+  assert.ok(!alike(p(), p({ date: 1000, hash: far })), 'seguidas pero distintas');
+  assert.ok(alike(p({ hash: undefined }), p({ date: 1000 })), 'sin huella aún: ráfaga');
+  assert.equal(fingerprint(new Float32Array(81).fill(90)), null, 'una imagen lisa no se compara');
+  const all = [p({ id: 'x', date: 5 }), p({ id: 'y' }), p({ id: 'z', hash: far })];
+  link(all[0], all); assert.deepEqual(family(all[0], all).map(q => q.id), ['y', 'x']); assert.equal(all[2].fam, undefined);
 });
 test('jefes: cada 3 rondas, sin repetir en la partida, y el Dragón cada 9', () => {
   for (let k = 1; k < 200; k++) {
