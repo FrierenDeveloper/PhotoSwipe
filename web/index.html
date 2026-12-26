@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PhotoSwipe</title>
-<meta name="claude:search" content="Juego para limpiar la galería de fotos deslizando cartas, como Tinder: izquierda borra, derecha guarda. Tiene rondas con meta de puntos, rachas, jefes y mejoras al azar tipo roguelike que aceleran la limpieza. Aspecto de cuarto oscuro rojo con copias de papel. Esta versión usa fotos de muestra dibujadas.">
+<meta name="claude:search" content="Juego para limpiar la galería de fotos deslizando cartas, como Tinder: izquierda borra, derecha guarda. En la galería van una a una; en la papelera, en grupos. Tiene rondas con meta de puntos, rachas, jefes y mejoras al azar tipo roguelike que aceleran la limpieza. Aspecto de cuarto oscuro rojo con copias de papel. Esta versión usa fotos de muestra dibujadas.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#a3122b">
 <link rel="stylesheet" href="style.css">
@@ -13,7 +13,8 @@
   <main id="home" class="screen">
     <div class="line" id="line"></div>
     <h1>PhotoSwipe</h1>
-    <p id="intro">Izquierda borra, derecha guarda. Supera la meta de cada ronda y elige mejoras que limpian más rápido.</p>
+    <div id="tabs" hidden><button id="tabGallery">Galería</button><button id="tabTrash">Papelera</button></div>
+    <p id="intro"></p>
     <div class="stack" id="homeBtns"></div>
     <p class="note" id="homeNote"></p>
   </main>

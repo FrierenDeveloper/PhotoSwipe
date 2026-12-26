@@ -8,12 +8,14 @@ export const RARITY = {
   legendaria: { name: 'Legendaria', w: 3 },
 };
 
+// En la galería cada carta es UNA foto; las mejoras de grupo solo existen en la papelera (`only`).
 // kind "limpieza" acelera el borrado; "puntos" sube la puntuación.
 export const UPGRADES = [
-  { id: 'pack', name: 'Doble exposición', max: 3, r: 'rara', kind: 'limpieza', d: 'Cada carta trae 1 foto más. Un gesto las decide todas.' },
-  { id: 'burst', name: 'Ráfaga', max: 1, r: 'rara', kind: 'limpieza', d: 'Las fotos hechas con segundos de diferencia salen juntas, hasta 9.' },
-  { id: 'shots', name: 'Tijera de pantallazos', max: 1, r: 'comun', kind: 'limpieza', d: 'Las capturas de pantalla salen de 6 en 6.' },
-  { id: 'bomb', name: 'Hoja de contactos', max: 3, r: 'epica', kind: 'limpieza', d: 'Botón que saca 9 fotos de golpe. Cada nivel lo recarga antes.' },
+  { id: 'pack', only: 'papelera', name: 'Doble exposición', max: 2, r: 'rara', kind: 'limpieza', d: 'Cada carta trae 1 foto más. Un gesto las decide todas.' },
+  { id: 'burst', only: 'papelera', name: 'Ráfaga', max: 1, r: 'rara', kind: 'limpieza', d: 'Las fotos hechas con segundos de diferencia salen juntas, hasta 9.' },
+  { id: 'shots', only: 'papelera', name: 'Tijera de pantallazos', max: 1, r: 'comun', kind: 'limpieza', d: 'Las capturas de pantalla salen de 6 en 6.' },
+  { id: 'bomb', only: 'papelera', name: 'Hoja de contactos', max: 3, r: 'epica', kind: 'limpieza', d: 'Botón que saca 9 fotos de golpe. Cada nivel lo recarga antes.' },
+  { id: 'series', only: 'galeria', name: 'En serie', max: 1, r: 'comun', kind: 'limpieza', d: 'Las fotos hechas casi a la vez salen seguidas, una a una, para comparar.' },
   { id: 'big', name: 'Primero lo gordo', max: 1, r: 'comun', kind: 'limpieza', d: 'Salen antes las fotos que más ocupan, y dan +8 puntos.' },
   { id: 'lens', name: 'Lupa', max: 1, r: 'comun', kind: 'limpieza', d: 'Avisa de fotos borrosas, oscuras o repetidas.' },
   { id: 'base', name: 'Papel brillante', max: 5, r: 'comun', kind: 'puntos', d: '+4 puntos por foto.' },
@@ -54,9 +56,9 @@ export function shuffle(run, list) {
   return a;
 }
 
-export function newRun(seed) {
+export function newRun(seed, mode = 'galeria') {
   const run = {
-    seed, rs: seed | 0, round: 0, ups: {}, total: 0, bestStreak: 0,
+    mode, seed, rs: seed | 0, round: 0, ups: {}, total: 0, bestStreak: 0,
     deleted: 0, kept: 0, bytes: 0, charge: 0, rerolls: 1, streak: 0, phase: 'play',
   };
   startRound(run);
@@ -71,12 +73,12 @@ export function startRound(run) {
   run.score = 0;
   run.streak = Math.floor(run.streak / 2); // cada ronda arranca con media racha
   run.shields = lv(run, 'shield');
-  run.target = goal(run.round, run.boss);
+  run.target = goal(run.round, run.boss, run.mode);
   run.phase = 'play';
 }
 
-export function goal(round, boss) {
-  const g = 75 * 1.34 ** (round - 1) * (boss === 'gigante' ? 1.35 : 1);
+export function goal(round, boss, mode) {
+  const g = (mode === 'papelera' ? 140 * 1.34 ** (round - 1) : 75 * 1.25 ** (round - 1)) * (boss === 'gigante' ? 1.35 : 1);
   const unit = g < 1000 ? 5 : g < 10000 ? 50 : 500;
   return Math.round(g / unit) * unit;
 }
@@ -106,14 +108,20 @@ export function draw(run, pool, sheet = false) {
   if (!pool.length) return null;
   let i = 0;
   if (lv(run, 'big')) for (let k = 1; k < pool.length; k++) if (pool[k].size > pool[i].size) i = k;
+  if (lv(run, 'series') && run.last) {
+    const k = pool.findIndex(p => Math.abs(p.date - run.last) <= 10000);
+    if (k >= 0) i = k;
+  }
   const lead = pool.splice(i, 1)[0];
+  run.last = lead.date;
   const card = [lead];
+  if (run.mode !== 'papelera') return card;
   const take = (max, ok) => {
     for (let k = 0; k < pool.length && card.length < max; k++) if (ok(pool[k])) card.push(...pool.splice(k--, 1));
   };
   if (lv(run, 'burst')) take(9, p => Math.abs(p.date - lead.date) <= 10000);
   if (lv(run, 'shots') && lead.shot) take(6, p => p.shot);
-  take(sheet ? 9 : 1 + lv(run, 'pack'), () => true);
+  take(sheet ? 9 : 2 + lv(run, 'pack'), () => true);
   return card;
 }
 
@@ -144,7 +152,7 @@ export const won = run => run.score >= run.target;
 export function offer(run, n = 3) {
   const out = [];
   while (out.length < n) {
-    const left = UPGRADES.filter(u => lv(run, u.id) < u.max && !out.includes(u.id));
+    const left = UPGRADES.filter(u => lv(run, u.id) < u.max && (!u.only || u.only === run.mode) && !out.includes(u.id));
     if (!left.length) break;
     // Cuanto más avanzas, más salen las raras. La primera siempre es de limpieza si queda alguna.
     const clean = left.filter(u => u.kind === 'limpieza');

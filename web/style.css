@@ -32,6 +32,9 @@ button:disabled{opacity:.4;cursor:default}
 .print:before{content:"";position:absolute;left:50%;top:-13px;width:11px;height:28px;margin-left:-5px;background:#e8b36b;border-radius:3px;box-shadow:inset -3px 0 #b57f3c}
 @keyframes sway{from{rotate:-2deg}to{rotate:2.5deg}}
 #home{justify-content:center;gap:16px}
+#tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--deep);border-radius:14px;padding:4px;width:100%;max-width:380px;margin:0 auto}
+#tabs button{border-radius:11px}
+#tabs [aria-pressed=true]{background:var(--paper);color:var(--ink)}
 
 /* Partida */
 #game{gap:8px;overflow:hidden}

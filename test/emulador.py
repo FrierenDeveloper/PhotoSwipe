@@ -57,7 +57,43 @@ for _ in range(n):
 tap('^Revisar')
 tap('^Borrar \\d')
 tap('(?i)^allow$|^move to trash$')
-find('Ya has pasado|No hay fotos')
+find('No hay fotos')
 left = images()
 assert left == 0, f'Quedan {left} fotos sin mover a la papelera'
-print('Recorrido completo: las fotos están en la papelera')
+
+# Papelera: se recuperan todas, se comprueba la galería y se vuelven a tirar para borrarlas del todo.
+def play(button):
+    tap('^Jugar$')
+    time.sleep(2)
+    for _ in range((n + 1) // 2):  # en la papelera salen de 2 en 2
+        tap(button)
+
+tap('^Papelera$')
+find(f'Hay {n} fotos en la papelera')
+play('^Recuperar$')
+tap('^Revisar')
+tap('^Recuperar \\d')
+tap('(?i)^allow$')
+find('La papelera está vacía')
+assert images() == n, f'Se han recuperado {images()} de {n}'
+
+tap('^Galería$')
+tap('^Repasar')
+time.sleep(2)
+for _ in range(n):
+    tap('^Borrar$')
+tap('^Revisar')
+tap('^Borrar \\d')
+tap('(?i)^allow$|^move to trash$')
+find('No hay fotos')
+tap('^Papelera$')
+find(f'Hay {n} fotos en la papelera')
+play('^Borrar$')
+tap('^Revisar')
+tap('^Borrar \\d')
+tap('^Sí, borrar')
+tap('(?i)^allow$|^delete$')
+find('La papelera está vacía')
+files = adb('ls', '-A', '/sdcard/DCIM/Camera').split()
+assert not files, f'Siguen en disco: {files}'
+print('Recorrido completo: papelera, recuperar y borrado definitivo')

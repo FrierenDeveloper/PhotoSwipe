@@ -1,29 +1,38 @@
 // De dónde salen las fotos. Cada fuente ofrece: kind, list(), url(foto), remove(fotos) -> fotos borradas.
+// Las papeleras añaden trash: true y restore(fotos). forever: lo borrado no se recupera.
 import { rand } from './engine.js';
 
 const isShot = s => /screenshot|captura|pantallazo/i.test(s || '');
 
 /* ---------- Android: galería real a través de la app ---------- */
-export const native = window.Native ? {
+const batches = async (photos, call) => {
+  const done = [];
+  for (let i = 0; i < photos.length; i += 500) { // Android limita cuántas caben en una petición
+    const part = photos.slice(i, i + 500);
+    const ok = await new Promise(r => { waiting.trash = r; window.Native[call](JSON.stringify(part.map(p => p.id))); });
+    if (!ok) break;
+    done.push(...part);
+  }
+  return done;
+};
+const gallery = {
   kind: 'android',
+  query: '',
   access: () => window.Native.access(), // full | partial | none
   ask: () => new Promise(ok => { waiting.access = ok; window.Native.requestAccess(); }),
   async list() {
-    const r = await fetch('/api/photos');
+    const r = await fetch('/api/photos' + this.query);
     if (!r.ok) throw new Error('No se pudo leer la galería');
     return (await r.json()).map(p => ({ id: String(p.id), size: p.size, date: p.date, name: p.name, shot: isShot(p.album) || isShot(p.name), album: p.album }));
   },
   url: async (p, w = 1080) => `/photo/${p.id}?w=${w}`,
-  async remove(photos) {
-    const done = [];
-    for (let i = 0; i < photos.length; i += 500) { // Android limita cuántas caben en una petición
-      const part = photos.slice(i, i + 500);
-      const ok = await new Promise(r => { waiting.trash = r; window.Native.trash(JSON.stringify(part.map(p => p.id))); });
-      if (!ok) break;
-      done.push(...part);
-    }
-    return done;
-  },
+  remove: photos => batches(photos, 'trash'),
+};
+export const native = window.Native ? gallery : null;
+export const nativeTrash = window.Native ? {
+  ...gallery, kind: 'papelera', query: '?trash=1', trash: true, forever: true,
+  remove: photos => batches(photos, 'erase'),
+  restore: photos => batches(photos, 'restore'),
 } : null;
 const waiting = {};
 window.nativeEvent = (type, value) => { const f = waiting[type]; delete waiting[type]; f?.(value); };
@@ -34,7 +43,7 @@ export async function folder() {
   const root = await window.showDirectoryPicker({ mode: 'readwrite' });
   const urls = new Map();
   return {
-    kind: 'carpeta',
+    kind: 'carpeta', forever: true,
     async list() {
       const out = [];
       const walk = async (dir, path) => {
@@ -146,9 +155,10 @@ export function demo() {
     const q = rand(s);
     for (let k = 0; k < n; k++) photos.push({ id: `m${i}-${k}`, scene, seed, k, shot, name: shot ? 'Captura' : 'Foto', date: date + k * 1500, size: Math.round((shot ? .4 : 1.8 + rand(s) * 5) * 1e6), flaw: shot ? '' : q < .1 ? 'blur' : q < .17 ? 'dark' : '' });
   }
-  return {
-    kind: 'muestra',
-    list: async () => photos,
+  const inTrash = new Set(photos.slice(150).map(p => p.id));
+  const gone = new Set();
+  const base = {
+    demo: true,
     async url(p) {
       if (!urls.has(p.id)) {
         const c = document.createElement('canvas'); c.width = 600; c.height = 750;
@@ -162,7 +172,12 @@ export function demo() {
       }
       return urls.get(p.id);
     },
-    remove: async list => list,
+  };
+  return {
+    gallery: { ...base, kind: 'muestra', list: async () => photos.filter(p => !inTrash.has(p.id) && !gone.has(p.id)), remove: async l => { l.forEach(p => inTrash.add(p.id)); return l; } },
+    trash: { ...base, kind: 'muestra-papelera', trash: true, forever: true, list: async () => photos.filter(p => inTrash.has(p.id)),
+      remove: async l => { l.forEach(p => { inTrash.delete(p.id); gone.add(p.id); }); return l; },
+      restore: async l => { l.forEach(p => inTrash.delete(p.id)); return l; } },
   };
 }
 

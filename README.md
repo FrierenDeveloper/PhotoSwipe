@@ -4,6 +4,8 @@ App de Android para limpiar la galería deslizando fotos: izquierda borra, derec
 Cada partida es un roguelike corto: superas la meta de puntos de la ronda, eliges una de tres
 mejoras al azar y cada tercera ronda trae un jefe.
 
+- **Galería: una foto por carta.** Los grupos (hasta 9 fotos por gesto) solo salen en la *Papelera*,
+  donde se borran para siempre o se recuperan, y tocar una foto del grupo la salva.
 - **Nada se borra al deslizar.** Las fotos se marcan, las repasas en una cuadrícula y Android pide
   confirmación antes de moverlas a su papelera (30 días para recuperarlas).
 - **Guardar puntúa igual que borrar**, para que el juego no te empuje a tirar fotos buenas.

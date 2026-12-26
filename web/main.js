@@ -1,5 +1,5 @@
 import * as E from './engine.js';
-import { native, canFolder, folder, demo, inspect } from './photos.js';
+import { native, nativeTrash, canFolder, folder, demo, inspect } from './photos.js';
 import { sparks, shred, sfx, buzz, setMuted, calm } from './fx.js';
 
 const $ = id => document.getElementById(id);
@@ -11,7 +11,7 @@ const fotos = n => `${num(n)} ${n === 1 ? 'foto' : 'fotos'}`;
 const P = {
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', heart: 'M12 20C4 14 3 10 3 8a4.5 4.5 0 0 1 9-1 4.5 4.5 0 0 1 9 1c0 2-1 6-9 12Z',
   undo: 'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3', sound: 'M4 9v6h4l5 4V5L8 9ZM17 9a4 4 0 0 1 0 6', mute: 'M4 9v6h4l5 4V5L8 9ZM17 10l4 4M21 10l-4 4',
-  pack: 'M8 4h12v12H8ZM4 8v12h12', burst: 'M9 3h12v9H9ZM6 7v8h11M3 11v8h11', shots: 'M7 3h10v18H7ZM10 18h4M3 7v10M21 7v10', bomb: 'M4 4h4v4H4ZM10 4h4v4h-4ZM16 4h4v4h-4ZM4 10h4v4H4ZM10 10h4v4h-4ZM16 10h4v4h-4ZM4 16h4v4H4ZM10 16h4v4h-4ZM16 16h4v4h-4Z',
+  pack: 'M8 4h12v12H8ZM4 8v12h12', series: 'M3 5h8v14H3ZM14 7h3v10h-3M20 9h1v6h-1', burst: 'M9 3h12v9H9ZM6 7v8h11M3 11v8h11', shots: 'M7 3h10v18H7ZM10 18h4M3 7v10M21 7v10', bomb: 'M4 4h4v4H4ZM10 4h4v4h-4ZM16 4h4v4h-4ZM4 10h4v4H4ZM10 10h4v4h-4ZM16 10h4v4h-4ZM4 16h4v4H4ZM10 16h4v4h-4ZM16 16h4v4h-4Z',
   big: 'M5 20h14l-2-11H7ZM9 9a3 3 0 1 1 6 0', lens: 'M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12ZM15 15l6 6', base: 'M12 3l2.5 6 6.5.5-5 4.2 1.6 6.300L12 16.5 6.4 20 8 13.7 3 9.5 9.5 9Z',
   mult: 'M8 15h8l-1-6a3 3 0 0 0-6 0ZM12 6V2M10 19h4M4 12H2M22 12h-2', step: 'M12 3c1 5 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 2-5 1-9Z', time: 'M12 6a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM12 10v4l3 2M10 2h4',
   crit: 'M13 2 5 14h6l-1 8 9-13h-7Z', shield: 'M12 3l8 3c0 7-2 12-8 15C6 18 4 13 4 6Z', extra: 'M3 7h12v12H3ZM15 9h6v8h-6M7 7V4h4v3', echo: 'M4 5h16v14H4ZM4 9h16M4 15h16M9 5v4M15 5v4M9 15v4M15 15v4',
@@ -20,6 +20,8 @@ const P = {
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 
 /* ---------- Estado ---------- */
+const sample = native ? null : demo();
+const sources = native ? { gallery: native, trash: nativeTrash } : sample;
 let src, all = [], byId = new Map(), pool = [], run = null, cur = null, next = null;
 let kept = new Set(), marked = new Set(), stats = {}, history = [], seen = new Map();
 let heat = 0, heatMax = 1, screen = 'home', cardEl = null, nextEl = null, busy = false;
@@ -31,7 +33,7 @@ function load() {
   kept = new Set((s.kept || []).filter(id => byId.has(id)));
   marked = new Set((s.marked || []).filter(id => byId.has(id)));
   stats = { best: 0, round: 0, freed: 0, gone: 0, ...s.stats };
-  run = s.run || null;
+  run = s.run?.mode ? s.run : null;
 }
 function save() {
   try { localStorage.setItem(key(), JSON.stringify({ kept: [...kept], marked: [...marked], stats, run })); } catch {}
@@ -40,7 +42,7 @@ let muted = false;
 try { muted = localStorage.getItem('photoswipe.mute') === '1'; } catch {}
 
 function show(id) {
-  screen = id;
+  screen = id; $('toast').classList.remove('on');
   document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== id; });
 }
 let toastT;
@@ -60,11 +62,16 @@ async function open(source) {
     return true;
   } catch (e) { console.error(e); toast('No se pudieron leer las fotos', 2500); return false; }
 }
+const pending = () => marked.size + (src.trash ? kept.size : 0); // decidido pero sin aplicar
 const fresh = () => all.filter(p => !kept.has(p.id) && !marked.has(p.id));
 
 async function home() {
   show('home');
   const b = $('homeBtns'); b.replaceChildren();
+  $('tabs').hidden = !src || src.kind === 'carpeta';
+  $('tabGallery').ariaPressed = !src?.trash; $('tabTrash').ariaPressed = !!src?.trash;
+  $('intro').textContent = src?.trash ? 'Aquí salen en grupos. Izquierda borra para siempre, derecha recupera. Toca una foto del grupo para salvarla.'
+    : 'Las fotos salen una a una. Izquierda borra, derecha guarda.';
   const note = $('homeNote'); note.textContent = '';
   if (native) {
     const a = native.access();
@@ -82,24 +89,25 @@ async function home() {
   if (src) {
     const left = fresh().length;
     if (left) b.prepend(btn(run ? `Seguir en la ronda ${run.round}` : 'Jugar', () => run ? resume() : begin()));
-    if (marked.size) b.append(btn(`Revisar ${num(marked.size)} para borrar`, review, true));
-    if (!left && kept.size) b.append(btn('Repasar las guardadas', () => { kept.clear(); run = null; save(); begin(); }, true));
-    note.textContent = !all.length ? 'No hay fotos aquí.' : !left ? 'Ya has pasado por todas las fotos.' :
-      `Quedan ${fotos(left)} por ver.` + (stats.best ? ` Récord: ${num(stats.best)} puntos.` : '') + (stats.freed ? ` Liberado: ${mb(stats.freed)}.` : '');
+    if (pending()) b.append(btn(reviewText(), review, true));
+    if (!left && kept.size && !src.trash) b.append(btn('Repasar las guardadas', () => { kept.clear(); run = null; save(); begin(); }, true));
+    note.textContent = !all.length ? (src.trash ? 'La papelera está vacía.' : 'No hay fotos aquí.') : !left ? 'Ya has pasado por todas las fotos.' :
+      (src.trash ? `Hay ${fotos(left)} en la papelera.` : `Quedan ${fotos(left)} por ver.`) + (stats.best ? ` Récord: ${num(stats.best)} puntos.` : '') + (stats.freed ? ` Liberado: ${mb(stats.freed)}.` : '');
   }
-  if (!native && src?.kind !== 'carpeta') note.append(el('br'), 'Estas fotos son de muestra. Las de verdad se borran desde la app de Android.');
+  if (src?.demo) note.append(el('br'), 'Estas fotos son de muestra. Las de verdad se borran desde la app de Android.');
   if (canFolder) {
     const f = el('button', 'ghost', 'Abrir una carpeta de este equipo');
     f.onclick = async () => { try { if (await open(await folder())) home(); } catch (e) { if (e.name !== 'AbortError') toast('No se pudo abrir la carpeta', 2500); } };
     b.append(f);
   }
 }
+const reviewText = () => src.trash ? `Revisar ${num(pending())} decididas` : `Revisar ${num(marked.size)} para borrar`;
 async function start() {
   if (native && native.access() === 'none') return home();
-  if (await open(native || demo())) home();
+  if (await open(src?.trash ? sources.trash : sources.gallery)) home();
 }
 async function decorate() {
-  const d = demo(), list = await d.list(), at = [['3%', '14%'], ['30%', '21%'], ['58%', '13%']];
+  const d = (sample || demo()).gallery, list = await d.list(), at = [['3%', '14%'], ['30%', '21%'], ['58%', '13%']];
   $('line').innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 9Q50 28 100 9" fill="none" stroke="#2b0410" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
   ['playa', 'gato', 'monte'].forEach(async (s, i) => {
     const w = el('div', 'print'); w.style.cssText = `left:${at[i][0]};top:${at[i][1]};animation-delay:${-i * 1.7}s`;
@@ -109,13 +117,13 @@ async function decorate() {
 
 /* ---------- Partida ---------- */
 function begin() {
-  run = E.newRun((Math.random() * 2 ** 31) | 0);
+  run = E.newRun((Math.random() * 2 ** 31) | 0, src.trash ? 'papelera' : 'galeria');
   resume();
 }
 function resume() {
   history = []; cur = next = nextEl = null;
   pool = E.shuffle({ rs: run.seed }, fresh());
-  show('game');
+  show('game'); $('keep').ariaLabel = src.trash ? 'Recuperar' : 'Guardar';
   if (run.phase === 'shop') return shop();
   if (E.roundOver(run)) return finish(false);
   deal(); intro();
@@ -160,7 +168,7 @@ function build(photos, behind) {
   const cap = el('div', 'cap');
   cap.append(el('span', '', n > 1 ? `${n} fotos. Toca las que quieras salvar` : new Date(photos[0].date).toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })),
     el('span', '', mb(photos.reduce((s, p) => s + p.size, 0))));
-  c.append(cap, el('div', 'stamp d', 'Borrar'), el('div', 'stamp k', 'Guardar'));
+  c.append(cap, el('div', 'stamp d', 'Borrar'), el('div', 'stamp k', src.trash ? 'Recuperar' : 'Guardar'));
   c.querySelectorAll('.stamp').forEach(s => { s.ariaHidden = 'true'; }); // ya están los botones
   drag(c);
   return c;
@@ -298,10 +306,10 @@ function over(empty) {
   if (empty) { sfx.win(); sparks(innerWidth / 2, innerHeight * .3, 120, ['#ffd23f', '#fff6ec', '#7be0c3'], 1.8); } else { sfx.lose(); buzz(80); }
   $('overTitle').textContent = empty ? 'Galería al día' : `Hasta la ronda ${r.round}`;
   $('overSub').textContent = empty ? 'No queda ninguna foto por ver.' : `Te faltaron ${num(r.target - r.score)} puntos. Pierdes las mejoras, pero la limpieza cuenta.`;
-  $('overStats').replaceChildren(...[['Puntos', num(r.total) + (r.total >= stats.best && r.total ? ' ★' : '')], ['Mejor racha', r.bestStreak], ['Para borrar', num(r.deleted)], ['Vas a liberar', mb(r.bytes)]].map(([a, b]) => { const d = el('div'); d.append(el('dt', '', a), el('dd', '', b)); return d; }));
+  $('overStats').replaceChildren(...[['Puntos', num(r.total) + (r.total >= stats.best && r.total ? ' ★' : '')], ['Mejor racha', r.bestStreak], ['Para borrar', num(r.deleted)], ['Ocupan', mb(r.bytes)]].map(([a, b]) => { const d = el('div'); d.append(el('dt', '', a), el('dd', '', b)); return d; }));
   $('overBtns').replaceChildren(...[
-    marked.size && btn(`Revisar ${num(marked.size)} para borrar`, review),
-    fresh().length && btn('Otra partida', begin, !!marked.size),
+    pending() && btn(reviewText(), review),
+    fresh().length && btn('Otra partida', begin, !!pending()),
   ].filter(Boolean));
   const h = el('button', 'ghost', 'Inicio'); h.onclick = home; $('overBtns').append(h);
 }
@@ -322,30 +330,43 @@ function review() {
   }));
   dock();
 }
+const back = () => kept.size + safe.size;
 const doomed = () => [...marked].filter(id => !safe.has(id)).map(id => byId.get(id));
 function dock() {
   const d = doomed();
   $('commit').disabled = false;
-  $('commit').textContent = !d.length ? 'Salvarlas todas' : sure ? 'Sí, borrar para siempre' : `Borrar ${fotos(d.length)} (${mb(d.reduce((s, p) => s + p.size, 0))})`;
-  $('reviewNote').textContent = { android: 'Van a la papelera de Android, donde puedes recuperarlas durante 30 días.', carpeta: 'Se borran del disco para siempre, sin papelera.', muestra: 'Son fotos de muestra: no se borra nada tuyo.' }[src.kind];
+  $('commit').textContent = !d.length ? (src.trash ? `Recuperar ${fotos(back())}` : 'Salvarlas todas') : sure ? 'Sí, borrar para siempre' : `Borrar ${fotos(d.length)}${src.forever ? ' para siempre' : ''} (${mb(d.reduce((s, p) => s + p.size, 0))})`;
+  $('reviewNote').textContent = (src.trash ? (d.length ? 'Lo que borres aquí no se puede recuperar. ' : '') + (back() ? `${fotos(back())} ${back() === 1 ? 'vuelve' : 'vuelven'} a la galería.` : '')
+    : src.kind === 'carpeta' ? 'Se borran del disco para siempre, sin papelera.' : 'Van a la papelera, donde puedes recuperarlas durante 30 días.') + (src.demo ? ' Son fotos de muestra.' : '');
 }
 $('commit').onclick = async () => {
   const d = doomed();
-  if (d.length && src.kind === 'carpeta' && !sure) { sure = true; return dock(); }
+  if (d.length && src.forever && !sure) { sure = true; return dock(); }
   $('commit').disabled = true;
   const done = d.length ? await src.remove(d) : [];
   // Solo se salvan las rescatadas si se ha seguido adelante.
   if (d.length && !done.length) { toast('No se ha borrado nada', 2000); return dock(); }
   safe.forEach(id => { marked.delete(id); kept.add(id); });
-  const ids = new Set(done.map(p => p.id));
-  ids.forEach(id => { marked.delete(id); byId.delete(id); });
-  all = all.filter(p => !ids.has(p.id));
+  forget(done);
   const freed = done.reduce((s, p) => s + p.size, 0);
-  if (src.kind !== 'muestra') stats.freed += freed;
+  if (src.forever && !src.demo) stats.freed += freed; // en la galería solo cambia de sitio
   stats.gone += done.length; save();
-  if (done.length) { sfx.win(); buzz(90); sparks(innerWidth / 2, innerHeight * .4, 140, ['#ffd23f', '#fff6ec', '#ff6a5a'], 2); toast(`${fotos(done.length)} fuera. ${mb(freed)} menos`, 2600); }
-  marked.size ? review() : home();
+  let saved = [];
+  if (src.trash && kept.size) { saved = await src.restore([...kept].map(id => byId.get(id))); forget(saved); keepInGallery(saved); save(); }
+  if (done.length) { sfx.win(); buzz(90); sparks(innerWidth / 2, innerHeight * .4, 140, ['#ffd23f', '#fff6ec', '#ff6a5a'], 2); toast(src.forever ? `${fotos(done.length)} fuera. ${mb(freed)} menos` : `${fotos(done.length)} a la papelera`, 2600); }
+  else if (saved.length) { sfx.pick(); toast(`${fotos(saved.length)} de vuelta en la galería`, 2200); }
+  pending() ? review() : home();
 };
+function forget(photos) {
+  const ids = new Set(photos.map(p => p.id));
+  ids.forEach(id => { marked.delete(id); kept.delete(id); byId.delete(id); });
+  all = all.filter(p => !ids.has(p.id));
+}
+// Lo recuperado cuenta como guardado: la galería no vuelve a preguntar por ello.
+function keepInGallery(photos) {
+  const k = 'photoswipe.' + sources.gallery.kind;
+  try { const s = JSON.parse(localStorage.getItem(k)) || {}; s.kept = [...new Set([...(s.kept || []), ...photos.map(p => p.id)])]; localStorage.setItem(k, JSON.stringify(s)); } catch {}
+}
 
 /* ---------- Controles ---------- */
 $('undo').innerHTML = icon('undo'); $('del').innerHTML = icon('trash'); $('keep').innerHTML = icon('heart');
@@ -353,6 +374,8 @@ function paintMute() { setMuted(muted); $('mute').innerHTML = icon(muted ? 'mute
 $('mute').onclick = () => { muted = !muted; try { localStorage.setItem('photoswipe.mute', muted ? '1' : '0'); } catch {} paintMute(); };
 $('del').onclick = () => decide(true); $('keep').onclick = () => decide(false);
 $('undo').onclick = undo; $('bomb').onclick = bomb;
+$('tabGallery').onclick = async () => { if (await open(sources.gallery)) home(); };
+$('tabTrash').onclick = async () => { if (await open(sources.trash)) home(); };
 $('reroll').onclick = () => { if (run.rerolls) { run.rerolls--; run.offer = E.offer(run); save(); sfx.pick(); shop(); } };
 const leave = () => { if (busy) return; if (screen === 'game') giveBack(); save(); home(); };
 $('menu').onclick = $('reviewBack').onclick = leave;

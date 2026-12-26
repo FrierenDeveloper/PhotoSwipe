@@ -3,6 +3,7 @@ package app.photoswipe;
 import android.Manifest;
 import android.app.Activity;
 import android.app.PendingIntent;
+import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -35,6 +36,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /** Muestra el juego (assets) y le da acceso a la galería y a la papelera de Android. */
 public class MainActivity extends Activity {
@@ -108,7 +110,7 @@ public class MainActivity extends Activity {
     private WebResourceResponse serve(Uri u) throws Exception {
         String path = u.getPath() == null ? "/" : u.getPath();
         if (path.equals("/api/photos"))
-            return ok("application/json", new ByteArrayInputStream(list().getBytes(StandardCharsets.UTF_8)), "no-store");
+            return ok("application/json", new ByteArrayInputStream(list(u.getQueryParameter("trash") != null).getBytes(StandardCharsets.UTF_8)), "no-store");
         if (path.startsWith("/photo/")) {
             String w = u.getQueryParameter("w");
             int px = Math.max(64, Math.min(w == null ? 1080 : Integer.parseInt(w), 2048));
@@ -136,11 +138,13 @@ public class MainActivity extends Activity {
         return ContentUris.withAppendedId(Media.getContentUri(MediaStore.VOLUME_EXTERNAL), id);
     }
 
-    private String list() throws Exception {
+    private String list(boolean trashed) throws Exception {
         String[] cols = {Media._ID, Media.SIZE, Media.DATE_TAKEN, Media.DATE_ADDED, Media.DISPLAY_NAME, Media.BUCKET_DISPLAY_NAME};
         JSONArray out = new JSONArray();
-        // Por defecto MediaStore ya excluye lo que está en la papelera.
-        try (Cursor c = getContentResolver().query(Media.getContentUri(MediaStore.VOLUME_EXTERNAL), cols, null, null, Media.DATE_ADDED + " DESC")) {
+        Bundle q = new Bundle();
+        q.putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, trashed ? MediaStore.MATCH_ONLY : MediaStore.MATCH_EXCLUDE);
+        q.putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, Media.DATE_ADDED + " DESC");
+        try (Cursor c = getContentResolver().query(Media.getContentUri(MediaStore.VOLUME_EXTERNAL), cols, q, null)) {
             if (c == null) throw new IOException("MediaStore no responde");
             while (c.moveToNext()) {
                 long taken = c.getLong(2);
@@ -191,14 +195,29 @@ public class MainActivity extends Activity {
             });
         }
 
-        /** Android enseña su propia confirmación antes de mover nada a la papelera. */
         @JavascriptInterface
         public void trash(String json) {
+            request(json, uris -> MediaStore.createTrashRequest(getContentResolver(), uris, true));
+        }
+
+        @JavascriptInterface
+        public void restore(String json) {
+            request(json, uris -> MediaStore.createTrashRequest(getContentResolver(), uris, false));
+        }
+
+        /** Borrado definitivo. */
+        @JavascriptInterface
+        public void erase(String json) {
+            request(json, uris -> MediaStore.createDeleteRequest(getContentResolver(), uris));
+        }
+
+        /** Android enseña su propia confirmación antes de cada cambio. */
+        private void request(String json, Function<List<Uri>, PendingIntent> make) {
             try {
                 JSONArray ids = new JSONArray(json);
                 List<Uri> uris = new ArrayList<>();
                 for (int i = 0; i < ids.length(); i++) uris.add(uri(Long.parseLong(ids.getString(i))));
-                PendingIntent p = MediaStore.createTrashRequest(getContentResolver(), uris, true);
+                PendingIntent p = make.apply(uris);
                 startIntentSenderForResult(p.getIntentSender(), TRASH, null, 0, 0, 0);
             } catch (Exception e) {
                 Log.e("PhotoSwipe", "Falló la papelera", e);

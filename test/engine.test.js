@@ -4,8 +4,8 @@ import * as E from '../web/engine.js';
 
 const photos = n => Array.from({ length: n }, (_, i) => ({ id: 'p' + i, size: 1e6 + i, date: i * 60000, shot: i % 5 === 0 }));
 
-function sim(seed, { hesitate = 0.15, smart = true } = {}) {
-  const run = E.newRun(seed), pool = E.shuffle(run, photos(6000));
+function sim(seed, mode, { hesitate = 0.15, smart = true } = {}) {
+  const run = E.newRun(seed, mode), pool = E.shuffle(run, photos(6000));
   while (run.round < 60) {
     while (!E.roundOver(run)) {
       const c = E.draw(run, pool, E.bombReady(run) && !!(run.charge = 0, 1));
@@ -30,7 +30,7 @@ test('guardar y borrar puntúan igual', () => {
   assert.equal(E.play(a, c, c).pts, E.play(b, c, []).pts);
 });
 test('las cartas no pierden ni duplican fotos', () => {
-  const run = E.newRun(3), pool = photos(200), seen = [];
+  const run = E.newRun(3, 'papelera'), pool = photos(200), seen = [];
   Object.assign(run.ups, { pack: 2, burst: 1, shots: 1, big: 1 });
   let c;
   while ((c = E.draw(run, pool, seen.length % 2 === 0))) { assert.ok(c.length <= 9); seen.push(...c); }
@@ -38,7 +38,7 @@ test('las cartas no pierden ni duplican fotos', () => {
   assert.equal(seen.length, 200);
 });
 test('ráfaga agrupa por hora', () => {
-  const run = E.newRun(3); run.ups.burst = 1;
+  const run = E.newRun(3, 'papelera'); run.ups.burst = 1;
   const pool = [0, 3000, 900000, 8000].map((date, i) => ({ id: i, date, size: 1 }));
   assert.deepEqual(E.draw(run, pool).map(p => p.id), [0, 1, 3]);
 });
@@ -57,8 +57,20 @@ test('ofertas sin repetir y hasta agotar mejoras', () => {
   }
   assert.fail('nunca se agotan');
 });
-test('equilibrio: la primera ronda se gana y toda partida acaba', t => {
-  const r = Array.from({ length: 500 }, (_, i) => sim(i + 1, { hesitate: i % 2 ? 0.15 : 0.03 })).sort((a, b) => a.round - b.round);
+test('en la galería cada carta es una sola foto', () => {
+  const run = E.newRun(5), pool = photos(50);
+  Object.assign(run.ups, { pack: 3, burst: 1, shots: 1, bomb: 3 });
+  for (let i = 0; i < 50; i++) assert.equal(E.draw(run, pool, true).length, 1);
+  const r2 = E.newRun(6);
+  for (let i = 0; i < 300; i++) for (const id of E.offer(r2)) assert.notEqual(E.UP[id].only, 'papelera');
+});
+test('En serie saca seguidas las fotos cercanas', () => {
+  const run = E.newRun(3); run.ups.series = 1;
+  const pool = [0, 900000, 3000].map((date, i) => ({ id: i, date: 1e9 + date, size: 1 }));
+  assert.deepEqual([1, 2, 3].map(() => E.draw(run, pool)[0].id), [0, 2, 1]);
+});
+for (const mode of ['galeria', 'papelera']) test('equilibrio ' + mode, t => {
+  const r = Array.from({ length: 500 }, (_, i) => sim(i + 1, mode, { hesitate: i % 2 ? 0.15 : 0.03 })).sort((a, b) => a.round - b.round);
   const q = p => r[Math.floor(p * 499)];
   t.diagnostic('ronda final p10/p50/p90: ' + [.1, .5, .9].map(p => q(p).round) + ' · fotos p50: ' + (q(.5).deleted + q(.5).kept));
   assert.ok(q(.05).round >= 3); assert.ok(q(.5).round >= 7 && q(.5).round <= 25); assert.ok(q(1).round < 60);
