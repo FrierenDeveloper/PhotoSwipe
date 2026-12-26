@@ -2,7 +2,8 @@
 
 App de Android para limpiar la galería deslizando fotos: izquierda borra, derecha guarda.
 Cada partida es un roguelike corto: superas la meta de puntos de la ronda, eliges una de tres
-mejoras al azar y cada tercera ronda trae un jefe.
+mejoras al azar y cada tercera ronda te enfrentas a un jefe medieval en pixel art, cuya vida bajas
+con cada foto que decides.
 
 - **Galería: una foto por carta.** Los grupos (hasta 9 fotos por gesto) solo salen en la *Papelera*,
   donde se borran para siempre o se recuperan, y tocar una foto del grupo la salva.
@@ -29,6 +30,7 @@ que desinstalar la anterior (se pierden récords y la lista de fotos ya vistas, 
 | `web/photos.js` | Fuentes de fotos: Android, carpeta, muestra. También la Lupa |
 | `web/fx.js` | Trituradora, chispas, sonido y vibración |
 | `web/main.js` | Pantallas y gestos |
+| `web/bosses.js` | Sprites de los jefes y castillo, dibujados por código |
 | `android/` | Actividad nativa: WebView, MediaStore y papelera |
 
 Para añadir una mejora, inclúyela en `UPGRADES` y úsala con `lv(run, 'id')` donde actúe; su icono va en `P` de `main.js`.

@@ -69,6 +69,23 @@ test('En serie saca seguidas las fotos cercanas', () => {
   const pool = [0, 900000, 3000].map((date, i) => ({ id: i, date: 1e9 + date, size: 1 }));
   assert.deepEqual([1, 2, 3].map(() => E.draw(run, pool)[0].id), [0, 2, 1]);
 });
+test('jefes: cada 3 rondas, sin repetir, y el Dragón cada 9', () => {
+  for (let k = 1; k < 200; k++) {
+    const run = E.newRun(k); let prev = null;
+    while (run.round < 27) {
+      E.startRound(run);
+      assert.equal(!!run.boss, run.round % 3 === 0);
+      if (run.boss) { assert.equal(run.boss === 'dragon', run.round % 9 === 0); assert.notEqual(run.boss, prev); prev = run.boss; }
+    }
+  }
+});
+test('el escudo del Caballero para los 3 primeros golpes y matar al jefe acaba la ronda', () => {
+  const run = E.newRun(1); run.boss = 'caballero'; run.target = 200;
+  const hits = [1, 2, 3, 4].map(() => { run.streak = 0; return E.play(run, photos(1), []).pts; });
+  assert.deepEqual(hits, [6, 6, 6, 11]);
+  assert.equal(E.roundOver(run), false);
+  run.score = 200; assert.equal(E.roundOver(run), true);
+});
 for (const mode of ['galeria', 'papelera']) test('equilibrio ' + mode, t => {
   const r = Array.from({ length: 500 }, (_, i) => sim(i + 1, mode, { hesitate: i % 2 ? 0.15 : 0.03 })).sort((a, b) => a.round - b.round);
   const q = p => r[Math.floor(p * 499)];

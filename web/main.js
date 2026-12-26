@@ -1,6 +1,7 @@
 import * as E from './engine.js';
 import { native, nativeTrash, canFolder, folder, demo, inspect } from './photos.js';
-import { sparks, shred, sfx, buzz, setMuted, calm } from './fx.js';
+import { sprite, castle, W } from './bosses.js';
+import { bolt, crumble, sparks, shred, sfx, buzz, setMuted, calm } from './fx.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls = '', text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
@@ -33,7 +34,7 @@ function load() {
   kept = new Set((s.kept || []).filter(id => byId.has(id)));
   marked = new Set((s.marked || []).filter(id => byId.has(id)));
   stats = { best: 0, round: 0, freed: 0, gone: 0, ...s.stats };
-  run = s.run?.mode ? s.run : null;
+  run = s.run?.mode && (!s.run.boss || E.BOSSES[s.run.boss]) ? s.run : null;
 }
 function save() {
   try { localStorage.setItem(key(), JSON.stringify({ kept: [...kept], marked: [...marked], stats, run })); } catch {}
@@ -123,16 +124,46 @@ function begin() {
 function resume() {
   history = []; cur = next = nextEl = null;
   pool = E.shuffle({ rs: run.seed }, fresh());
-  show('game'); $('keep').ariaLabel = src.trash ? 'Recuperar' : 'Guardar';
+  $('keep').ariaLabel = src.trash ? 'Recuperar' : 'Guardar';
   if (run.phase === 'shop') return shop();
   if (E.roundOver(run)) return finish(false);
-  deal(); intro();
+  enter();
+}
+function enter() {
+  if (run.boss && !run.done) return meet();
+  show('game'); deal(); intro();
+}
+const paint = (node, id) => { node.style.backgroundImage = `url(${sprite(id).url})`; };
+function meet() { // presentación del jefe, con el reloj parado
+  const f = E.BOSSES[run.boss];
+  show('boss');
+  castle($('hall'), Math.round($('hall').clientWidth / 6), Math.round($('hall').clientHeight / 6));
+  paint($('bossSprite'), run.boss);
+  $('bossName').textContent = f.name; $('bossRule').textContent = `${f.d} Vida: ${num(run.target)}. Tienes ${run.cards} cartas.`;
+  sfx.roar(); buzz(70);
+}
+$('fight').onclick = () => { show('game'); deal(); intro(); };
+function hitBoss(r, del, x) {
+  const foe = $('foe'), b = $('deck').getBoundingClientRect(), f = foe.getBoundingClientRect(), slain = E.won(run), cells = sprite(run.boss).cells;
+  bolt({ x: b.left + b.width / 2 + x, y: b.top + b.height * .4 }, { x: f.left + f.width / 2, y: f.top + f.height / 2 }, del ? '#ff6a5a' : '#7be0c3', () => {
+    if (screen !== 'game') return;
+    foe.classList.remove('strike', 'hurt', 'block');
+    if (slain) { crumble(f, cells, W); foe.classList.add('dead'); sfx.slay(); buzz(120); again($('table'), 'shake'); }
+    else if (r.block) { again(foe, 'block'); sfx.clank(); }
+    else { again(foe, 'hurt'); sfx.hit(); }
+  });
 }
 function intro() {
   if (screen !== 'game') return; // sin fotos, deal() ya ha terminado la partida
-  $('roundName').textContent = `Ronda ${run.round}` + (run.boss ? ` · ${E.BOSSES[run.boss].name}` : '');
-  toast(run.boss ? `${E.BOSSES[run.boss].name}: ${E.BOSSES[run.boss].d}` : `Consigue ${num(run.target)} puntos en ${run.cards} cartas`, run.boss ? 2800 : 1600);
-  heat += run.boss ? 2.8 : 1.6; // el cartel no gasta racha
+  $('roundName').textContent = `Ronda ${run.round}`;
+  if (run.boss) {
+    const c = $('arena').querySelector('canvas');
+    castle(c, Math.round(c.clientWidth / 3), Math.round(c.clientHeight / 3));
+    paint($('foe'), run.boss); $('foe').className = 'sprite'; $('foeName').textContent = E.BOSSES[run.boss].name.replace(/^El /, '');
+    return;
+  }
+  toast(`Consigue ${num(run.target)} puntos en ${run.cards} cartas`, 1600);
+  heat += 1.6; // el cartel no gasta racha
 }
 function giveBack() { pool.unshift(...(cur || []), ...(next || [])); cur = next = null; }
 
@@ -221,11 +252,12 @@ function decide(del) {
   sparks(b.left + b.width / 2 + x, b.top + b.height / 2, Math.min(10 + run.streak * 2 + (hot ? 40 : 0), 80), del ? ['#ffd23f', '#ff6a5a', '#fff6ec'] : ['#7be0c3', '#fff6ec', '#ffd23f'], hot ? 1.5 : 1);
   sfx[del ? 'del' : 'keep'](run.streak); if (r.crit) sfx.crit();
   buzz(hot ? 45 : 14);
+  if (run.boss) hitBoss(r, del, x);
   const pop = el('div', 'pop' + (hot ? ' hot' : ''), `+${num(r.pts)}`); $('table').append(pop); setTimeout(() => pop.remove(), 850);
   again($('multText'), 'bump');
 
   cur = next; next = null; save();
-  if (E.roundOver(run) || (!cur && !pool.length)) { hud(); busy = true; heat = Infinity; setTimeout(() => { busy = false; finish(!E.roundOver(run)); }, 750); }
+  if (E.roundOver(run) || (!cur && !pool.length)) { hud(); busy = true; heat = Infinity; setTimeout(() => { busy = false; finish(!E.roundOver(run)); }, run.boss ? 1400 : 750); }
   else deal();
 }
 function undo() {
@@ -244,6 +276,10 @@ function bomb() {
 }
 
 function hud() {
+  $('arena').hidden = !run.boss; $('goalBar').hidden = !!run.boss;
+  const hp = Math.max(run.target - run.score, 0);
+  $('life').firstElementChild.style.transform = `scaleX(${hp / run.target})`;
+  $('foeText').textContent = `Vida ${num(hp)} de ${num(run.target)}`;
   const k = Math.min(run.score / run.target, 1);
   $('goalBar').firstElementChild.style.transform = `scaleX(${k})`;
   $('goalBar').classList.toggle('won', k >= 1);
@@ -266,7 +302,8 @@ function loop(t) {
       heat -= dt;
       if (heat <= 0) {
         const c = E.cool(run); arm(); hud(); save();
-        if (c === 'shield') toast('Baño de paro: racha a salvo', 900); else sfx.cool();
+        if (c === 'shield') toast('Baño de paro: racha a salvo', 900);
+        else { sfx.cool(); if (run.boss) { again($('foe'), 'strike'); again($('table'), 'shake'); buzz(30); } }
       }
     }
     const f = heat === Infinity ? 1 : run.streak ? Math.min(heat / heatMax, 1) : 0;
@@ -287,7 +324,7 @@ function finish(empty) {
 function shop() {
   if (!run.offer.length) return nextRound();
   show('shop');
-  $('shopTitle').textContent = run.boss ? `${E.BOSSES[run.boss].name}, vencido` : `Ronda ${run.round} superada`;
+  $('shopTitle').textContent = run.boss ? `${E.BOSSES[run.boss].name} cae derrotado` : `Ronda ${run.round} superada`;
   $('shopSub').textContent = `${num(run.score)} de ${num(run.target)} puntos. Elige una mejora.`;
   $('offers').replaceChildren(...run.offer.map(id => {
     const u = E.UP[id], b = el('button', 'offer ' + u.r), i = el('div', 'ic'); i.innerHTML = icon(id);
@@ -299,13 +336,14 @@ function shop() {
   $('reroll').textContent = `Cambiar las tres (${run.rerolls})`; $('reroll').disabled = !run.rerolls;
   $('owned').replaceChildren(...Object.entries(run.ups).map(([id, l]) => { const s = el('span'); s.innerHTML = icon(id); s.append(E.UP[id].name + (l > 1 ? ` ${l}` : '')); return s; }));
 }
-function nextRound() { delete run.offer; E.startRound(run); save(); show('game'); deal(); intro(); }
+function nextRound() { delete run.offer; E.startRound(run); save(); enter(); }
 
 function over(empty) {
   const r = run; run = null; save(); show('over');
   if (empty) { sfx.win(); sparks(innerWidth / 2, innerHeight * .3, 120, ['#ffd23f', '#fff6ec', '#7be0c3'], 1.8); } else { sfx.lose(); buzz(80); }
-  $('overTitle').textContent = empty ? 'Galería al día' : `Hasta la ronda ${r.round}`;
-  $('overSub').textContent = empty ? 'No queda ninguna foto por ver.' : `Te faltaron ${num(r.target - r.score)} puntos. Pierdes las mejoras, pero la limpieza cuenta.`;
+  $('overTitle').textContent = empty ? (src.trash ? 'Papelera al día' : 'Galería al día') : r.boss ? E.BOSSES[r.boss].win : `Hasta la ronda ${r.round}`;
+  $('victor').hidden = empty || !r.boss; if (!$('victor').hidden) paint($('victor'), r.boss);
+  $('overSub').textContent = empty ? 'No queda ninguna foto por ver.' : `Ronda ${r.round}: te faltaron ${num(r.target - r.score)} puntos. Pierdes las mejoras, pero la limpieza cuenta.`;
   $('overStats').replaceChildren(...[['Puntos', num(r.total) + (r.total >= stats.best && r.total ? ' ★' : '')], ['Mejor racha', r.bestStreak], ['Para borrar', num(r.deleted)], ['Ocupan', mb(r.bytes)]].map(([a, b]) => { const d = el('div'); d.append(el('dt', '', a), el('dd', '', b)); return d; }));
   $('overBtns').replaceChildren(...[
     pending() && btn(reviewText(), review),
@@ -377,7 +415,7 @@ $('undo').onclick = undo; $('bomb').onclick = bomb;
 $('tabGallery').onclick = async () => { if (await open(sources.gallery)) home(); };
 $('tabTrash').onclick = async () => { if (await open(sources.trash)) home(); };
 $('reroll').onclick = () => { if (run.rerolls) { run.rerolls--; run.offer = E.offer(run); save(); sfx.pick(); shop(); } };
-const leave = () => { if (busy) return; if (screen === 'game') giveBack(); save(); home(); };
+const leave = () => { if (busy) return; giveBack(); save(); home(); };
 $('menu').onclick = $('reviewBack').onclick = leave;
 window.goBack = () => { if (screen === 'home') return false; leave(); return true; }; // botón Atrás de Android
 addEventListener('keydown', e => {

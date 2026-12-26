@@ -84,7 +84,25 @@ function noise(len, freq, vol) {
 }
 const scale = [0, 2, 4, 7, 9]; // pentatónica: la racha sube de nota
 const note = n => 330 * 2 ** ((scale[n % 5] + 12 * Math.min(2, Math.floor(n / 5))) / 12);
+// Proyectil de píxeles de la carta al jefe.
+export function bolt(from, to, color, done) {
+  if (calm) return done();
+  const t = .24;
+  for (let i = 0; i < 9; i++) bits.push({ x: from.x + R(-16, 16), y: from.y + R(-16, 16), vx: (to.x - from.x) / t, vy: (to.y - from.y) / t, g: 0, a: 0, va: 0, w: i ? 6 : 14, h: i ? 6 : 14, c: i % 3 ? color : '#fff6ec', life: t + i * .008 });
+  go(); setTimeout(done, t * 1000);
+}
+// Deshace un sprite en sus propios píxeles.
+export function crumble(box, cells, cols) {
+  if (calm) return;
+  const z = box.width / cols;
+  for (const p of cells) if ((p.x + p.y) % 2 === 0) bits.push({ x: box.left + p.x * z, y: box.top + p.y * z, vx: (p.x - cols / 2) * R(4, 16), vy: R(-420, 40), g: 1300, a: 0, va: 0, w: z * 1.5, h: z * 1.5, c: p.c, life: R(.6, 1.3) });
+  go();
+}
 export const sfx = {
+  hit() { noise(.1, 420, .5); tone(170, .1, 'square', .07, 0, 70); },
+  clank() { tone(1250, .09, 'square', .04); tone(1720, .13, 'square', .03, .02); },
+  roar() { tone(120, .6, 'sawtooth', .1, 0, 48); noise(.5, 260, .4); [0, 3, 6].forEach((s, i) => tone(147 * 2 ** (s / 12), .3, 'square', .05, .35 + i * .16)); },
+  slay() { noise(.5, 300, .6); [0, 5, 9, 12].forEach((s, i) => tone(262 * 2 ** (s / 12), .22, 'square', .06, .12 + i * .1)); },
   del(n) { noise(.24, 1900, .35); tone(note(n), .16, 'square', .05); },
   keep(n) { tone(note(n), .2); tone(note(n) * 1.5, .22, 'sine', .07, .05); },
   crit() { [0, 4, 7, 12].forEach((s, i) => tone(660 * 2 ** (s / 12), .2, 'square', .05, i * .045)); },
