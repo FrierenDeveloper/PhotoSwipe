@@ -36,10 +36,15 @@ def tap(pattern):
 
 images = lambda: len(re.findall(r'^Row:', adb('content', 'query', '--uri', 'content://media/external/images/media', '--projection', '_id'), re.M))
 
-adb('mkdir', '-p', '/sdcard/DCIM/Camera')
 for i, c in enumerate([(200, 40, 40), (40, 160, 90), (40, 80, 200)]):
     png(f'/tmp/f{i}.png', c)
-    subprocess.run(['adb', 'push', f'/tmp/f{i}.png', f'/sdcard/DCIM/Camera/f{i}.png'], check=True)
+    for _ in range(30):  # recién arrancado, el almacenamiento tarda en admitir escrituras
+        adb('mkdir', '-p', '/sdcard/DCIM/Camera')
+        if subprocess.run(['adb', 'push', f'/tmp/f{i}.png', f'/sdcard/DCIM/Camera/f{i}.png']).returncode == 0:
+            break
+        time.sleep(2)
+    else:
+        sys.exit('El almacenamiento del emulador no admite escrituras')
 adb('content', 'call', '--uri', 'content://media', '--method', 'scan_volume', '--arg', 'external_primary')
 time.sleep(3)
 n = images()
