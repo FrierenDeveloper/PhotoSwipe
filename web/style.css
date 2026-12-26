@@ -59,9 +59,9 @@ button:disabled{opacity:.4;cursor:default}
 .tile img.on{opacity:1}
 .tile.fit{background:#1c0209}
 .tile.fit img{object-fit:contain}
-.tile.saved{outline:5px solid var(--mint);outline-offset:-5px}
+.tile.saved img.on{opacity:.35}
 .tag{position:absolute;left:6px;bottom:6px;background:var(--sun);color:var(--ink);font-weight:600;font-size:13px;padding:2px 8px;border-radius:6px;z-index:1}
-.tile.saved:after{content:"Se queda";position:absolute;right:6px;top:6px;background:var(--mint);color:var(--ink);font-weight:700;font-size:13px;padding:2px 8px;border-radius:6px}
+.tile.saved:after{content:"Se queda";position:absolute;inset:0;display:grid;place-items:center;border:5px solid var(--mint);background:#2b041066;color:#fff;font-weight:700;font-size:18px}
 .cap{position:absolute;left:12px;right:12px;bottom:0;height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden}
 .stamp{position:absolute;top:9%;z-index:2;font:400 44px/1 Lilita,sans-serif;padding:8px 14px;border-radius:10px;opacity:0;pointer-events:none}
 .stamp.d{right:7%;rotate:12deg;background:#e0182d;color:#fff}
