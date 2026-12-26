@@ -10,6 +10,25 @@ def png(path, color):
     with open(path, 'wb') as f:
         f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 300, 400, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(row * 400)) + chunk(b'IEND', b''))
 
+def crashed():
+    """Traza del cierre de la app, si lo ha habido."""
+    log = adb('logcat', '-b', 'crash', '-d')
+    return log if 'app.photoswipe' in log else ''
+
+def launch():
+    """Abre la app. En un emulador recién arrancado el escritorio puede ponerse encima: se reabre, pero un cierre es un fallo."""
+    for n in range(5):
+        print(adb('am', 'start', '-W', '-n', 'app.photoswipe/.MainActivity'))
+        time.sleep(5)
+        if crashed():
+            sys.exit('La app se ha cerrado:\n' + crashed())
+        top = adb('dumpsys', 'activity', 'activities')
+        if re.search(r'(topResumedActivity|mResumedActivity|ResumedActivity).*app\.photoswipe', top):
+            return
+        print(f'Intento {n + 1}: la app no está en primer plano. Proceso:', adb('pidof', 'app.photoswipe') or 'ninguno')
+        print(adb('logcat', '-d', '-s', 'ActivityTaskManager:I', 'ActivityManager:I')[-3000:])
+    sys.exit('La app no llega a primer plano')
+
 def find(pattern, wait=40):
     """Centro del elemento cuyo texto encaja con el patrón."""
     end, seen = time.time() + wait, []
@@ -26,7 +45,8 @@ def find(pattern, wait=40):
                 x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
                 return (x1 + x2) // 2, (y1 + y2) // 2
         time.sleep(1)
-    print(subprocess.run(['adb', 'logcat', '-d', '-t', '150', 'PhotoSwipe:V', 'chromium:V', 'AndroidRuntime:E', '*:S'], capture_output=True, text=True).stdout)
+    print(crashed())
+    print(subprocess.run(['adb', 'logcat', '-d', 'PhotoSwipe:V', 'chromium:V', 'AndroidRuntime:E', '*:S'], capture_output=True, text=True).stdout)
     sys.exit(f'No aparece {pattern!r}. En pantalla: {[s for s in seen if s]}')
 
 def tap(pattern):
@@ -51,7 +71,7 @@ n = images()
 assert n >= 3, f'MediaStore ve {n} fotos'
 
 subprocess.run(['adb', 'install', '-r', sys.argv[1]], check=True)
-adb('am', 'start', '-n', 'app.photoswipe/.MainActivity')
+launch()
 tap('^Dar acceso')
 tap('(?i)^allow all|^allow$')
 find(f'Quedan {n} fotos')
@@ -101,4 +121,5 @@ tap('(?i)^allow$|^delete$')
 find('La papelera está vacía')
 files = adb('ls', '-A', '/sdcard/DCIM/Camera').split()
 assert not files, f'Siguen en disco: {files}'
+assert not crashed(), crashed()
 print('Recorrido completo: papelera, recuperar y borrado definitivo')
