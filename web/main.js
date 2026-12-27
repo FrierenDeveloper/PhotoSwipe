@@ -508,7 +508,8 @@ function loop(t) {
   }
   // La música solo suena en combate; el compás se ve entre la foto y los botones.
   const fighting = screen === 'game' && run?.hp > 0;
-  music.play(fighting && sound === 0 ? (run.boss ? 'night' : 'rave') : null, { tense: fighting && (run.hp === 1 || run.score > run.target * .75), round: run?.round || 0 });
+  const style = sound !== 0 ? null : fighting ? (run.boss ? 'night' : 'rave') : screen === 'shop' ? 'shop' : null;
+  music.play(style, { tense: fighting && (run.hp === 1 || run.score > run.target * .75), round: run?.round || 0 });
   const p = fighting ? music.phase() : null;
   $('beat').classList.toggle('off', p === null);
   if (p !== null) { // solo se mueve con transform y opacidad: no recoloca la pantalla en cada fotograma

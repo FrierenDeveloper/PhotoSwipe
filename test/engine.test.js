@@ -1,5 +1,6 @@
 import { statSync, readFileSync } from 'node:fs';
 import { CLIPS } from '../web/announcer.js';
+import { TRACKS } from '../web/pistas.js';
 import { poses, draw, HERO_ACTIONS } from '../web/hero.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -231,4 +232,10 @@ test('la anunciadora: cada frase tiene su audio y todos los momentos que usa el 
   }
   const used = readFileSync(new URL('../web/main.js', import.meta.url), 'utf8').match(/yumi\.say\([^)]*\)/g).join().match(/'(\w+)'/g);
   for (const e of used) assert.ok(CLIPS[e.slice(1, -1)], e);
+});
+test('la música: cada pista tiene su audio y sus pulsos en orden', () => {
+  for (const list of Object.values(TRACKS)) for (const t of list) {
+    assert.ok(statSync(new URL(`../web/musica/${t.file}.mp3`, import.meta.url)).size > 1e6, t.file);
+    assert.ok(t.beats.length > 300 && t.beats.every((x, i, b) => !i || (x - b[i - 1] > 250 && x - b[i - 1] < 700)), t.file);
+  }
 });
