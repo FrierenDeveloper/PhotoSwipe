@@ -245,5 +245,5 @@ test('la furia sube si ganas sobrado y baja si sufres', () => {
   assert.equal(run.fury, 2); assert.ok(run.target > E.goal(run.round, run.boss, run.mode));
   const calm = E.windowFor({ ...run, fury: 0 }); assert.ok(E.windowFor(run) < calm);
   Object.assign(run, { done: run.cards, hp: 1 }); E.startRound(run);
-  assert.equal(run.fury, 1);
+  assert.equal(run.fury, 0);
 });

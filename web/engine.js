@@ -120,11 +120,11 @@ export function startRound(run) {
   // Furia: el juego se adapta a ti. Ganar sobrado y sin rasguños enfurece a los enemigos; sufrir los calma.
   if (run.done) {
     const used = run.done / run.cards, lost = maxHearts(run) - (run.hp ?? maxHearts(run));
-    const change = lost === 0 && used <= .6 ? 2 : lost === 0 && used <= .85 ? 1 : lost >= 2 || used >= 1 ? -1 : 0;
+    const change = lost === 0 && used <= .4 ? 2 : lost === 0 && used <= .85 ? 1 : lost >= 2 ? -2 : used >= 1 ? -1 : 0;
     run.fury = Math.max(0, Math.min(MAX_FURY, (run.fury || 0) + change));
   }
   // Entre rondas recuperas un corazón; tras un jefe, todos.
-  run.hp = run.hp === undefined || (run.boss && run.boss !== 'foto') ? maxHearts(run) : Math.min(maxHearts(run), run.hp + 1);
+  run.hp = run.hp === undefined || (run.boss && run.boss !== 'foto') ? maxHearts(run) : Math.min(maxHearts(run), run.hp + ((run.fury || 0) >= 3 ? 0 : 1)); // enfurecidos, no hay respiro
   run.round++;
   // Un jefe cada 5 rondas, sin repetir en toda la partida mientras queden; cada 15, el Dragón.
   const met = (run.met ||= []);
@@ -150,7 +150,7 @@ export const MAX_FURY = 5;
 // Contra un jefe la furia pesa la mitad: ya es bastante duro.
 const rage = run => (run.fury || 0) * (run.boss && run.boss !== 'foto' ? .5 : 1);
 export function goal(round, boss, mode, fury = 0) {
-  const g = (mode === 'papelera' ? 195 * 1.28 ** (round - 1) : 100 * 1.22 ** (round - 1)) * (BOSSES[boss]?.life || 1) * (boss && boss !== 'foto' ? 1.1 : 1) * (1 + .1 * fury);
+  const g = (mode === 'papelera' ? 195 * 1.28 ** (round - 1) : 98 * 1.22 ** (round - 1)) * (BOSSES[boss]?.life || 1) * (boss && boss !== 'foto' ? 1.1 : 1) * (1 + .16 * fury);
   const unit = g < 1000 ? 5 : g < 10000 ? 50 : 500;
   return Math.round(g / unit) * unit;
 }
@@ -158,8 +158,8 @@ export function goal(round, boss, mode, fury = 0) {
 // Cada cuántos segundos ataca el enemigo. El contador no se reinicia al golpear: hay que ir deprisa.
 export function windowFor(run) {
   const base = Math.max(9, 13 - 0.3 * (run.round - 1)) + 1.5 * lv(run, 'time');
-  // Con furia atacan antes: cada punto quita 1 s, sin bajar de 5.
-  const s = Math.max(5, base - rage(run)) * (run.mode === 'papelera' ? 1.4 : 1) * (lv(run, 'calm') ? 1.5 : 1) * (run.boss && run.boss !== 'foto' ? 0.85 : 1);
+  // Con furia atacan bastante antes: cada punto quita 1,6 s, sin bajar de 3,2.
+  const s = Math.max(3.2, base - 1.6 * rage(run)) * (run.mode === 'papelera' ? 1.4 : 1) * (lv(run, 'calm') ? 1.5 : 1) * (run.boss && run.boss !== 'foto' ? 0.85 : 1);
   if (rule(run) === FIERA) return s * 0.7;
   return s * ({ campanero: 0.65, dragon: 0.8, lobo: Math.max(0.6, 1 - 0.04 * run.done) }[run.boss] || 1);
 }
