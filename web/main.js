@@ -228,7 +228,7 @@ function hitEnemy(r, del, photo) {
 function intro() {
   if (run) travel(landOf(run.round));
   if (screen !== 'game') return; // sin fotos, deal() ya ha terminado la partida
-  $('roundName').textContent = `Ronda ${run.round}${run.permanent ? ' · sin papelera' : ''}`;
+  $('roundName').textContent = `Ronda ${run.round}${run.fury ? ` · Furia ${run.fury}` : ''}${run.permanent ? ' · sin papelera' : ''}`;
   size(); $('me').className = 'sprite'; hero.play($('me'));
   $('foe').className = 'sprite arrive'; paint($('foe'), 'enemy'); $('foeName').textContent = E.foe(run).name.replace(/^(El|La) /, '');
   missed = 0; arm(); hud();
@@ -546,7 +546,11 @@ function shop() {
   $('reroll').textContent = `Cambiar las tres (${run.rerolls})`; $('reroll').disabled = !run.rerolls;
   $('owned').replaceChildren(...Object.entries(run.ups).map(([id, l]) => { const s = el('span'); s.innerHTML = icon(id); s.append(E.UP[id].name + (l > 1 ? ` ${l}` : '')); return s; }));
 }
-function nextRound() { delete run.offer; E.startRound(run); save(); enter(); }
+function nextRound() {
+  const before = run.fury || 0;
+  delete run.offer; E.startRound(run); save(); enter();
+  if (run.fury > before) toast(`¡Los enemigos se enfurecen! Furia ${run.fury}`, 2000);
+}
 
 function over(empty) {
   const r = run; run = null; if (empty || !E.BOSSES[r.boss]) revenge = null; save(); show('over');

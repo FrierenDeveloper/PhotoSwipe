@@ -239,3 +239,11 @@ test('la música: cada pista tiene su audio y sus pulsos en orden', () => {
     assert.ok(t.beats.length > 300 && t.beats.every((x, i, b) => !i || (x - b[i - 1] > 250 && x - b[i - 1] < 700)), t.file);
   }
 });
+test('la furia sube si ganas sobrado y baja si sufres', () => {
+  const run = E.newRun(5);
+  Object.assign(run, { done: 4, score: run.target }); E.startRound(run);
+  assert.equal(run.fury, 2); assert.ok(run.target > E.goal(run.round, run.boss, run.mode));
+  const calm = E.windowFor({ ...run, fury: 0 }); assert.ok(E.windowFor(run) < calm);
+  Object.assign(run, { done: run.cards, hp: 1 }); E.startRound(run);
+  assert.equal(run.fury, 1);
+});

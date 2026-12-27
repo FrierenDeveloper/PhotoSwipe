@@ -2,7 +2,7 @@
 // más tranquilo en la tienda. Cuando la pelea aprieta se acelera un poco. También dice si un gesto va al compás.
 import { TRACKS } from './pistas.js';
 export const WINDOW = .065; // segundos de margen a cada lado del pulso
-const LEVEL = { rave: .55, night: .55, shop: .3 };
+const LEVEL = { rave: .63, night: .63, shop: .35 };
 
 let el = null, track = null, mode = null, paused = false, duckUntil = 0;
 const urls = {};

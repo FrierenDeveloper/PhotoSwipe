@@ -99,7 +99,9 @@ export async function say(event) {
     const buffer = await load(file);
     if (now !== mine) return; // mientras cargaba llegó algo más importante
     const source = audio().createBufferSource(), rate = rank === 1 ? 1.08 : 1; // los gritos, un pelín más vivos
-    source.buffer = buffer; source.playbackRate.value = rate; source.connect(audio().destination);
+    source.buffer = buffer; source.playbackRate.value = rate;
+    const volume = audio().createGain(); volume.gain.value = .9; // un 10 % por debajo, frente a la música
+    source.connect(volume).connect(audio().destination);
     if (audio().state === 'suspended') audio().resume();
     source.start(); mine.source = source; seconds = buffer.duration / rate;
     duck(seconds);

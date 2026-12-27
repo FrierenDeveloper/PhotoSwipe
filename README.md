@@ -22,6 +22,8 @@ con cada foto que decides.
   (ocho pistas compuestas con Gemini, dentro de la app). Decidir
   justo en el pulso encadena «¡Al compás!» (hasta +30 % de puntos); ir a tu aire no penaliza. El botón de sonido
   alterna entre todo, sin música y silencio.
+- **El juego se adapta a ti.** Si ganas una ronda sobrado y sin rasguños, los enemigos se enfurecen: aguantan
+  más y atacan antes. Si sufres, aflojan.
 - **Cada ronda es un combate.** Tienes corazones y el enemigo ataca cada pocos segundos: su contador no se
   reinicia al golpear. Decidir en menos de dos segundos y encadenar rachas pega más fuerte. Si no decides nada
   durante dos ataques, el juego se pausa.

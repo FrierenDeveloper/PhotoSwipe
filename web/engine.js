@@ -33,7 +33,7 @@ export const UP = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
 
 // Jefes medievales. Su vida es la meta de la ronda: cada foto decidida, borrada o guardada, es un golpe.
 export const BOSSES = {
-  trol: { name: 'El Trol', d: 'Tiene un 35 % más de vida.', win: 'El Trol te ha aplastado', life: 1.35 },
+  trol: { name: 'El Trol', d: 'Tiene un 30 % más de vida.', win: 'El Trol te ha aplastado', life: 1.3 },
   campanero: { name: 'Fray Campana', d: 'Su reloj enfría la racha casi el doble de rápido.', win: 'Fray Campana te ha dejado sin tiempo' },
   nigromante: { name: 'El Nigromante', d: 'Apaga tu Antorcha real.', win: 'El Nigromante te ha maldecido', needs: 'mult' },
   verdugo: { name: 'El Verdugo', d: 'Te corta dos cartas.', win: 'El Verdugo ha dictado sentencia' },
@@ -117,6 +117,12 @@ export function newRun(seed, mode = 'galeria') {
 }
 
 export function startRound(run) {
+  // Furia: el juego se adapta a ti. Ganar sobrado y sin rasguños enfurece a los enemigos; sufrir los calma.
+  if (run.done) {
+    const used = run.done / run.cards, lost = maxHearts(run) - (run.hp ?? maxHearts(run));
+    const change = lost === 0 && used <= .6 ? 2 : lost === 0 && used <= .85 ? 1 : lost >= 2 || used >= 1 ? -1 : 0;
+    run.fury = Math.max(0, Math.min(MAX_FURY, (run.fury || 0) + change));
+  }
   // Entre rondas recuperas un corazón; tras un jefe, todos.
   run.hp = run.hp === undefined || (run.boss && run.boss !== 'foto') ? maxHearts(run) : Math.min(maxHearts(run), run.hp + 1);
   run.round++;
@@ -136,12 +142,15 @@ export function startRound(run) {
   run.score = 0;
   run.streak = run.boss === 'rata' ? 0 : Math.floor(run.streak / 2); // cada ronda arranca con media racha
   run.shields = lv(run, 'shield');
-  run.target = goal(run.round, run.boss, run.mode);
+  run.target = goal(run.round, run.boss, run.mode, rage(run));
   run.phase = 'play';
 }
 
-export function goal(round, boss, mode) {
-  const g = (mode === 'papelera' ? 175 * 1.28 ** (round - 1) : 90 * 1.22 ** (round - 1)) * (BOSSES[boss]?.life || 1) * (boss && boss !== 'foto' ? 1.2 : 1);
+export const MAX_FURY = 5;
+// Contra un jefe la furia pesa la mitad: ya es bastante duro.
+const rage = run => (run.fury || 0) * (run.boss && run.boss !== 'foto' ? .5 : 1);
+export function goal(round, boss, mode, fury = 0) {
+  const g = (mode === 'papelera' ? 195 * 1.28 ** (round - 1) : 100 * 1.22 ** (round - 1)) * (BOSSES[boss]?.life || 1) * (boss && boss !== 'foto' ? 1.1 : 1) * (1 + .1 * fury);
   const unit = g < 1000 ? 5 : g < 10000 ? 50 : 500;
   return Math.round(g / unit) * unit;
 }
@@ -149,7 +158,8 @@ export function goal(round, boss, mode) {
 // Cada cuántos segundos ataca el enemigo. El contador no se reinicia al golpear: hay que ir deprisa.
 export function windowFor(run) {
   const base = Math.max(9, 13 - 0.3 * (run.round - 1)) + 1.5 * lv(run, 'time');
-  const s = base * (run.mode === 'papelera' ? 1.4 : 1) * (lv(run, 'calm') ? 1.5 : 1) * (run.boss && run.boss !== 'foto' ? 0.85 : 1);
+  // Con furia atacan antes: cada punto quita 1 s, sin bajar de 5.
+  const s = Math.max(5, base - rage(run)) * (run.mode === 'papelera' ? 1.4 : 1) * (lv(run, 'calm') ? 1.5 : 1) * (run.boss && run.boss !== 'foto' ? 0.85 : 1);
   if (rule(run) === FIERA) return s * 0.7;
   return s * ({ campanero: 0.65, dragon: 0.8, lobo: Math.max(0.6, 1 - 0.04 * run.done) }[run.boss] || 1);
 }
