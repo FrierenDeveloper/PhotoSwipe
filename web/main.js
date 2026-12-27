@@ -5,6 +5,7 @@ import { scene, landOf, icon } from './scene.js';
 import { family, index, link } from './similar.js';
 import { beast, COLORS } from './beasts.js';
 import { reveal, leap } from './reveal.js';
+import * as music from './music.js';
 import { crumble, sparks, shred, sfx, buzz, setMuted, calm } from './fx.js';
 import * as hero from './hero.js';
 import * as yumi from './announcer.js';
@@ -42,7 +43,8 @@ function save() {
   store.set(key(), JSON.stringify({ kept: [...kept], marked: [...marked], doom: [...doom], revenge, stats, run, playing: /game|boss|shop/.test(screen), at: Date.now() }));
   store.set('photoswipe.last', src.trash ? 'trash' : 'gallery');
 }
-let muted = store.get('photoswipe.mute') === '1';
+// 0: todo · 2: sin música · 1: silencio
+let sound = +store.get('photoswipe.mute') || 0, groove = 0;
 
 function show(id) {
   screen = id; $('toast').classList.remove('on');
@@ -372,7 +374,7 @@ function decide(del) {
   history.push({ run: JSON.stringify(run), photos: cur });
   const thrown = del ? c.querySelector('.tile img')?.src : null;
   gone.forEach(p => { marked.add(p.id); if (run.permanent) doom.add(p.id); }); stay.forEach(p => kept.add(p.id));
-  const r = E.play(run, cur, gone, performance.now() - shownAt < E.quickFor(cur.length) * 1000), x = c.x || (del ? -40 : 40), b = $('deck').getBoundingClientRect(), hot = r.crit || r.echo, fought = run.boss;
+  const r = E.play(run, cur, gone, performance.now() - shownAt < E.quickFor(cur.length) * 1000, groove = music.onBeat() ? groove + 1 : 0), x = c.x || (del ? -40 : 40), b = $('deck').getBoundingClientRect(), hot = r.crit || r.echo, fought = run.boss;
   if (prey && !E.roundOver(run) && (next || pool.length)) return spring(c, prey);
 
   c.classList.add('fly');
@@ -385,6 +387,7 @@ function decide(del) {
   hitEnemy(r, del, thrown);
   if (r.combo) { banner(`¡Golpe de racha ×${run.streak}!`); yumi.say(run.streak >= 10 ? 'grande' : 'combo'); }
   else if (r.quick) yumi.say('rapido');
+  if (groove >= 2) { $('beat').dataset.n = `¡Al compás! ×${groove}`; again($('beat'), 'hit'); }
   again($('multText'), 'bump');
 
   cur = next; next = null; save();
@@ -503,6 +506,12 @@ function loop(t) {
     if (f > .75 && !$('foe').classList.contains('windup')) yumi.say('lento');
     $('foe').classList.toggle('windup', f > .75);
   }
+  // La música solo suena en combate; el compás se ve entre la foto y los botones.
+  const fighting = screen === 'game' && run?.hp > 0;
+  music.play(fighting && sound === 0 ? (run.boss ? 'night' : 'rave') : null, { tense: fighting && (run.hp === 1 || run.score > run.target * .75), round: run?.round || 0 });
+  const p = fighting ? music.phase() : null;
+  $('beat').classList.toggle('off', p === null);
+  if (p !== null) { $('beat').style.setProperty('--p', p); $('beat').style.setProperty('--flash', Math.max(0, 1 - Math.min(p, 1 - p) * 5)); }
   requestAnimationFrame(loop);
 }
 
@@ -617,8 +626,11 @@ function keepInGallery(photos) {
 
 /* ---------- Controles ---------- */
 $('undo').innerHTML = icon('undo'); $('del').innerHTML = icon('trash'); $('keep').innerHTML = icon('heart');
-function paintMute() { setMuted(muted); yumi.setVoice(muted); $('mute').innerHTML = icon(muted ? 'mute' : 'sound'); $('mute').ariaPressed = muted; }
-$('mute').onclick = () => { muted = !muted; store.set('photoswipe.mute', muted ? '1' : '0'); paintMute(); };
+function paintMute() { const off = sound === 1; setMuted(off); yumi.setVoice(off); $('mute').innerHTML = icon(off ? 'mute' : 'sound'); $('mute').ariaPressed = off; }
+$('mute').onclick = () => {
+  sound = { 0: 2, 2: 1, 1: 0 }[sound]; store.set('photoswipe.mute', String(sound)); paintMute();
+  toast(['Música, voz y efectos', 'Silencio', 'Sin música'][sound]);
+};
 $('del').onclick = () => decide(true); $('keep').onclick = () => decide(false);
 $('undo').onclick = undo; $('bomb').onclick = bomb;
 $('tabGallery').onclick = async () => { if (await open(sources.gallery)) home(); };

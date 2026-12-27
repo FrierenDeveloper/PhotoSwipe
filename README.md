@@ -18,6 +18,9 @@ con cada foto que decides.
 - **Yumi, la anunciadora gyaru.** Comenta en japonés, con subtítulo, los combos, golpes y momentos tensos, sin
   pisarse y callando con el botón de sonido. Son audios grabados de antemano (voz Leda de Gemini) que van dentro de
   la app: no usa IA ni conexión al jugar.
+- **Música para ir al ritmo.** Rave en las rondas y nightcore contra los jefes, sintetizadas por la app. Decidir
+  justo en el pulso encadena «¡Al compás!» (hasta +30 % de puntos); ir a tu aire no penaliza. El botón de sonido
+  alterna entre todo, sin música y silencio.
 - **Cada ronda es un combate.** Tienes corazones y el enemigo ataca cada pocos segundos: su contador no se
   reinicia al golpear. Decidir en menos de dos segundos y encadenar rachas pega más fuerte. Si no decides nada
   durante dos ataques, el juego se pausa.

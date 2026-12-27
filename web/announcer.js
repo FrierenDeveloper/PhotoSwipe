@@ -1,3 +1,4 @@
+import { duck } from './music.js';
 // Yumi, la anunciadora gyaru del torneo: retrato en pixel art y frases en japonés grabadas de
 // antemano (voz "Leda" de Gemini), con subtítulo. La app solo reproduce archivos: ni IA ni conexión.
 
@@ -76,6 +77,8 @@ globalThis.document?.addEventListener('visibilitychange', () => document.hidden 
 
 export function show(event = 'hola') {
   const box = document.getElementById('ann');
+  const stage = document.getElementById('stage').getBoundingClientRect();
+  if (stage.height) box.style.setProperty('--ann', stage.bottom + 'px');
   box.querySelector('i').style.backgroundImage = `url(${face(moodOf(event), false)})`;
   return box;
 }
@@ -99,6 +102,7 @@ export async function say(event) {
     source.buffer = buffer; source.playbackRate.value = rate; source.connect(audio().destination);
     if (audio().state === 'suspended') audio().resume();
     source.start(); mine.source = source; seconds = buffer.duration / rate;
+    duck(seconds);
   } catch { /* sin audio queda el subtítulo */ }
   barkAfter = performance.now() + seconds * 1000 + 3000;
   const box = show(event), img = box.querySelector('i');

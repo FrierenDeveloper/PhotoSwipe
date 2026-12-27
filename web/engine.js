@@ -223,7 +223,7 @@ export function draw(run, pool, sheet = false, link = () => {}) {
 }
 
 // Guardar y borrar puntúan lo mismo: el juego nunca premia tirar una foto buena.
-export function play(run, photos, deletedPhotos, quick = false) {
+export function play(run, photos, deletedPhotos, quick = false, groove = 0) {
   run.streak++;
   run.bestStreak = Math.max(run.bestStreak, run.streak);
   run.done++;
@@ -235,7 +235,7 @@ export function play(run, photos, deletedPhotos, quick = false) {
   const echo = every > 0 && run.done % every === 0;
   const pass = guard(run);
   const combo = run.streak % 5 === 0; // cada 5 seguidas, un golpe de racha
-  const pts = Math.round(chips * m * pass * (quick ? 1.5 : 1) * (combo ? 2 : 1) * (crit ? 3 : 1) * (echo ? 2 : 1) * 1.5 ** lv(run, 'gold'));
+  const pts = Math.round(chips * m * pass * (quick ? 1.5 : 1) * (combo ? 2 : 1) * (crit ? 3 : 1) * (echo ? 2 : 1) * (1 + .05 * Math.min(groove, 6)) * 1.5 ** lv(run, 'gold')); // al compás: hasta +30 %
   run.score += pts;
   run.total += pts;
   let healed = 0, revived = false;

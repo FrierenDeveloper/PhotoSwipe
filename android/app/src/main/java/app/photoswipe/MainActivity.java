@@ -105,6 +105,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        web.evaluateJavascript("document.dispatchEvent(new Event('apppause'))", null); // calla la música
         web.onPause();
     }
 
@@ -112,6 +113,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        web.evaluateJavascript("document.dispatchEvent(new Event('appresume'))", null);
         web.evaluateJavascript("window.woke && woke()", null);
     }
 

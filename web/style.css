@@ -239,4 +239,17 @@ dd{margin:0;font-size:36px;line-height:1;color:var(--sun)}
 #commit{font-size:27px}
 #toast{position:absolute;left:16px;right:16px;top:24%;z-index:9;text-align:center;font-size:27px;line-height:1.05;pointer-events:none;opacity:0;transition:opacity .2s steps(3);background:var(--ink);border:4px solid var(--gold);padding:11px}
 #toast.on{opacity:1}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01s!important;animation-iteration-count:1!important;transition-duration:.01s!important}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01s!important;animation-iteration-count:1!important;transition-duration:.01s!important}}
+/* Compás: dos marcas llegan al centro justo en cada pulso de la música. */
+#beat{position:relative;z-index:4;flex:none;height:12px;margin:0 8px;background:#1a0710aa;border:2px solid var(--ink)}
+#beat i{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:var(--gold);left:calc(var(--p,0)*50%)}
+#beat i+i{left:calc(100% - var(--p,0)*50%)}
+#beat b{position:absolute;left:50%;top:-4px;bottom:-4px;width:12px;margin-left:-6px;background:#fff6ec;opacity:calc(.25 + var(--flash,0));border:2px solid var(--ink)}
+#beat.off{visibility:hidden}
+#beat::after{content:attr(data-n);position:absolute;right:0;bottom:6px;font-size:19px;line-height:1;padding:1px 6px;color:var(--ink);background:var(--gold);border:2px solid var(--ink);opacity:0;pointer-events:none;z-index:4}
+#beat.hit::after{animation:hit .9s ease-out}
+@keyframes hit{0%{opacity:1;transform:scale(1.35)}20%,75%{opacity:1;transform:none}to{opacity:0}}
+/* En combate, Yumi comenta desde la arena: abajo a la izquierda, con el globo encima. */
+#app:has(#game:not([hidden])) #ann{left:4px;top:var(--ann,290px);transform:translateY(-100%);flex-direction:column-reverse;gap:8px}
+#app:has(#game:not([hidden])) #ann i{width:58px;height:58px}
+#app:has(#game:not([hidden])) #ann p{margin:0;max-width:118px;font-size:17px;padding:3px 6px;border-width:3px;transform-origin:0 100%}
