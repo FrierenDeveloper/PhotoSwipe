@@ -511,7 +511,11 @@ function loop(t) {
   music.play(fighting && sound === 0 ? (run.boss ? 'night' : 'rave') : null, { tense: fighting && (run.hp === 1 || run.score > run.target * .75), round: run?.round || 0 });
   const p = fighting ? music.phase() : null;
   $('beat').classList.toggle('off', p === null);
-  if (p !== null) { $('beat').style.setProperty('--p', p); $('beat').style.setProperty('--flash', Math.max(0, 1 - Math.min(p, 1 - p) * 5)); }
+  if (p !== null) { // solo se mueve con transform y opacidad: no recoloca la pantalla en cada fotograma
+    const [a, b, mid] = $('beat').children, x = p * $('beat').clientWidth / 2;
+    a.style.transform = `translateX(${x}px)`; b.style.transform = `translateX(${-x}px)`;
+    mid.style.opacity = .25 + .75 * Math.max(0, 1 - Math.min(p, 1 - p) * 5);
+  }
   requestAnimationFrame(loop);
 }
 
