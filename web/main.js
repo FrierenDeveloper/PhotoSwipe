@@ -215,6 +215,10 @@ function hitEnemy(r, del, photo) {
     else { again(foe, 'hurt'); sfx.hit(); if (r.crit || r.combo) { again($('table'), 'shake'); flash('white'); buzz(60); } }
     const n = el('div', 'dmg' + (r.crit || r.combo ? ' huge' : r.quick ? ' quick' : ''), r.miss ? '¡Parado!' : `-${num(r.pts)}`);
     n.style.left = `${f.left + f.width / 2}px`; n.style.top = `${f.top + f.height * .25}px`; document.body.append(n); setTimeout(() => n.remove(), 900);
+    // Momentos tensos: el enemigo está a punto de caer, o se acaban las cartas.
+    const left = run.cards - run.done, life = 1 - run.score / run.target;
+    if (!slain && life <= .25 && life + r.pts / run.target > .25) yumi.say('remate');
+    else if (!slain && left === 3 && life > .25) yumi.say('cartas');
     if (r.revived) { toast('¡Se ha vuelto a levantar!', 1300); sfx.roar(); }
     else if (r.healed) toast(`Recupera ${num(r.healed)} de vida`, 900);
   });
@@ -379,7 +383,7 @@ function decide(del) {
   buzz(hot ? 45 : 14);
   missed = 0; paused = false;
   hitEnemy(r, del, thrown);
-  if (r.combo) { banner(`¡Golpe de racha ×${run.streak}!`); yumi.say('combo'); }
+  if (r.combo) { banner(`¡Golpe de racha ×${run.streak}!`); yumi.say(run.streak >= 10 ? 'grande' : 'combo'); }
   else if (r.quick) yumi.say('rapido');
   again($('multText'), 'bump');
 
@@ -496,6 +500,7 @@ function loop(t) {
     }
     const f = Math.max(0, Math.min(1 - heat / heatMax, 1)); // se llena: viene el golpe
     $('heat').style.transform = `scaleX(${f})`; $('heat').classList.toggle('low', f > .7);
+    if (f > .75 && !$('foe').classList.contains('windup')) yumi.say('lento');
     $('foe').classList.toggle('windup', f > .75);
   }
   requestAnimationFrame(loop);

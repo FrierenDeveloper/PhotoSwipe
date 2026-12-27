@@ -1,3 +1,5 @@
+import { statSync, readFileSync } from 'node:fs';
+import { CLIPS } from '../web/announcer.js';
 import { poses, draw, HERO_ACTIONS } from '../web/hero.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -221,4 +223,12 @@ test('el caballero: cada acción tiene varios fotogramas y todos caben', () => {
     assert.ok(new Set(frames.map(f => JSON.stringify(f))).size >= 5, `${a}: sin movimiento`);
     for (const f of frames) assert.ok(f.flat().filter(Boolean).length > 500, a);
   }
+});
+test('la anunciadora: cada frase tiene su audio y todos los momentos que usa el juego existen', () => {
+  for (const [event, list] of Object.entries(CLIPS)) for (const [file, text] of list) {
+    assert.ok(statSync(new URL(`../web/voz/${file}.mp3`, import.meta.url)).size > 1000, file);
+    assert.ok(text, event);
+  }
+  const used = readFileSync(new URL('../web/main.js', import.meta.url), 'utf8').match(/yumi\.say\([^)]*\)/g).join().match(/'(\w+)'/g);
+  for (const e of used) assert.ok(CLIPS[e.slice(1, -1)], e);
 });

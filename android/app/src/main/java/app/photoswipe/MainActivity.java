@@ -18,7 +18,6 @@ import android.os.Vibrator;
 import android.provider.MediaStore;
 import android.provider.MediaStore.Images.Media;
 import android.provider.Settings;
-import android.speech.tts.TextToSpeech;
 import android.util.AtomicFile;
 import android.util.Log;
 import android.util.Size;
@@ -41,7 +40,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -67,6 +65,7 @@ public class MainActivity extends Activity {
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
         web.addJavascriptInterface(new Bridge(), "Native");
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false); // el saludo de la anunciadora
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
@@ -99,14 +98,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (voice != null) { voice.shutdown(); voice = null; }
         web.destroy();
         super.onDestroy();
     }
 
     @Override
     protected void onPause() {
-        hushVoice();
         super.onPause();
         web.onPause();
     }
@@ -144,7 +141,7 @@ public class MainActivity extends Activity {
         }
         String mime = path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css"
                 : path.endsWith(".woff2") ? "font/woff2" : path.endsWith(".wasm") ? "application/wasm"
-                : path.endsWith(".tflite") ? "application/octet-stream" : "text/html";
+                : path.endsWith(".tflite") ? "application/octet-stream" : path.endsWith(".mp3") ? "audio/mpeg" : "text/html";
         return ok(mime, getAssets().open(path.substring(1)), "no-cache");
     }
 
@@ -217,44 +214,7 @@ public class MainActivity extends Activity {
         return new AtomicFile(new File(getFilesDir(), key.replaceAll("[^a-z.-]", "") + ".json"));
     }
 
-    /* La voz de la anunciadora: la síntesis del propio teléfono, con frases escritas en la app. */
-    private TextToSpeech voice;
-    private boolean voiceReady;
-    private String pending;
-
-    private void speak(String text) {
-        if (voice == null) {
-            pending = text;
-            voice = new TextToSpeech(this, status -> {
-                if (status != TextToSpeech.SUCCESS || voice == null) return;
-                voice.setLanguage(new Locale("es", "ES"));
-                voice.setPitch(1.45f);
-                voice.setSpeechRate(1.15f);
-                voiceReady = true;
-                if (pending != null) speak(pending);
-            });
-        } else if (voiceReady) {
-            pending = null;
-            voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "anunciadora");
-        } else pending = text;
-    }
-
-    private void hushVoice() {
-        pending = null;
-        if (voice != null) voice.stop();
-    }
-
     private class Bridge {
-        @JavascriptInterface
-        public void say(String text) {
-            runOnUiThread(() -> speak(text));
-        }
-
-        @JavascriptInterface
-        public void hush() {
-            runOnUiThread(MainActivity.this::hushVoice);
-        }
-
         @JavascriptInterface
         public String load(String key) {
             try {

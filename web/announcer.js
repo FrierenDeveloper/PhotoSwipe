@@ -1,22 +1,31 @@
-// Yumi, la anunciadora gyaru del torneo: retrato en pixel art, frases escritas y voz del propio
-// teléfono. Todo ocurre en el dispositivo; no hay ninguna IA ni conexión.
-const LINES = {
-  hola: ['¡Holiii! Soy Yumi, tu anunciadora. ¡A limpiar con estilo!', '¡Yahoo! ¿Lista la galería? Yo ya me puse brillo.', '¡Holi, holi! Hoy borramos cosas feas, ¿sí?', '¡Heyyy! Qué bien verte. ¡Vamos a por todas!'],
-  ronda: ['¡Ronda nueva! Ponle ganas, porfa.', '¡Ahí viene otro! Súper random.', 'O sea, ¿otro? ¡Dale duro!'],
-  jefe: ['¡Alerta jefe! Qué fuerte me parece.', 'Ay no, ese tiene una pinta fatal. ¡Tú puedes!', '¡Jefazo! Esto es de verdad, ¿eh?'],
-  rapido: ['¡Qué rapidez! Literal un rayo.', '¡Ageage! Así se hace.', '¡Flipo! Ni pestañeé.', 'Súper veloz, me encanta.'],
-  combo: ['¡Combazo! Estás on fire.', '¡Racha divina! Me muero.', 'O sea, ¡imparable total!'],
-  golpe: ['¡Auch! Eso dolió hasta aquí.', '¡Oye! Más rapidito, porfa.', 'Nooo, mi héroe. ¡Reacciona!', 'Qué grosero el bicho.'],
-  peligro: ['¡Último corazón! Yabai, yabai.', '¡Ay, que te quedas sin vida! ¡Corre!'],
-  victoria: ['¡Ganaste! Obvio.', '¡Toma ya! Qué monada de golpe.', 'Fácil. Siguiente.'],
-  jefeKO: ['¡Jefe al suelo! Eres leyenda, literal.', '¡Kyaaa! ¡Lo tumbaste!'],
-  derrota: ['Jo, casi. Otra vuelta, ¿sí?', 'Ni modo. Igual limpiaste un montón.', 'Ánimo, que yo te sigo apoyando.'],
-  tienda: ['¡De compras! Elige la más cuqui.', 'El mercader trae cositas. ¡Mira!'],
-  emboscada: ['¡Se salió de la foto! Qué miedo.', '¡Emboscada! Eso no estaba en el guion.'],
-  revancha: ['Revancha sin papelera. Ojito con lo que borras, ¿eh?'],
+// Yumi, la anunciadora gyaru del torneo: retrato en pixel art y frases en japonés grabadas de
+// antemano (voz "Leda" de Gemini), con subtítulo. La app solo reproduce archivos: ni IA ni conexión.
+
+// evento: [archivo de voz/, subtítulo]
+export const CLIPS = {
+  rapido: [['rapido1', '¡Qué rápido!'], ['rapido2', 'Mmm, nada mal.'], ['rapido3', '¡Naaais!']],
+  combo: [['combo1', '¡Vaya combo!'], ['combo2', '¡Me parto!'], ['combo3', '¡Eh, qué tramposo!']],
+  victoria: [['victoria1', '¡Hala, ganado!'], ['victoria2', 'Facilísimo~']],
+  golpe: [['golpe1', 'Pfff, te han dado~'], ['golpe2', '¡Lentooo!'], ['golpe3', '¡Auch!']],
+  lento: [['lento1', 'Oye, ¿te has dormido?'], ['lento2', 'Venga, venga, que viene~']],
+  peligro: [['peligro1', 'Te queda un corazón, ¿eh?'], ['peligro2', '¡Que la palmas, que la palmas!']],
+  emboscada: [['emboscada1', '¡Kyaa, ha salido de la foto!']],
+  hola: [['hola1', '¡Yahooo! Soy Yumi~'], ['hola2', '¿Otra vez limpiando? En fin~']],
+  ronda: [['ronda1', 'Venga, siguiente~'], ['ronda2', 'Y tu próximo rival es…']],
+  jefe: [['jefe1', 'Uy, ha salido un jefe.'], ['jefe2', 'No vayas a llorar, ¿eh?']],
+  jefeKO: [['jefeKO1', '¿¡Lo has tumbado!? ¡Olé!']],
+  tienda: [['tienda1', 'Hora de compras~'], ['tienda2', 'A ver qué gusto tienes.']],
+  derrota: [['derrota1', 'Vaya, has perdido. Jiji.'], ['derrota2', 'Te concedo otra ronda, va.']],
+  revancha: [['revancha1', 'Lo que borres no vuelve, ¿eh?']],
+  grande: [['grande1', '¡No paras!'], ['grande2', '¿Aún sigues? ¡Brutal!']],
+  remate: [['remate1', '¡Ya casi!'], ['remate2', '¡Remátalo!']],
+  cartas: [['cartas1', 'Que se te acaban las cartas~'], ['cartas2', '¡Corre, corre!']],
 };
-export const EVENTS = Object.keys(LINES);
-const URGENT = new Set(['hola', 'jefe', 'jefeKO', 'derrota', 'peligro', 'revancha']);
+export const EVENTS = Object.keys(CLIPS);
+// El juego va a una foto cada uno o dos segundos: nada se solapa. Solo interrumpe lo más importante.
+// 1 gritos cortos (con descanso entre ellos) · 2 momentos de la ronda · 3 lo que no puede perderse.
+const RANK = { rapido: 1, combo: 1, golpe: 1, lento: 1, ronda: 2, grande: 2, remate: 2, cartas: 2, victoria: 2, tienda: 2, emboscada: 2, hola: 3, jefe: 3, jefeKO: 3, derrota: 3, peligro: 3, revancha: 3 };
+const ODDS = { rapido: .35, golpe: .7, lento: .6, ronda: .7 }; // lo que se repite mucho no suena siempre
 
 export function portrait(mood = 'normal', talking = false) {
   const g = Array.from({ length: 32 }, () => Array(32).fill(null));
@@ -47,39 +56,54 @@ export function portrait(mood = 'normal', talking = false) {
   return cv.toDataURL();
 }
 
-let muted = false, quietUntil = 0, timer = 0, mouth = 0, last = '';
-const faces = {};
+let muted = false, timer = 0, mouth = 0, now = null, barkAfter = 0, ctx = null;
+const faces = {}, buffers = {}, last = {};
 const face = (mood, talking) => (faces[mood + talking] ||= portrait(mood, talking));
-const moodOf = e => ['golpe', 'peligro', 'emboscada', 'derrota'].includes(e) ? 'susto' : ['rapido', 'combo', 'jefeKO', 'victoria', 'hola'].includes(e) ? 'guino' : 'normal';
+const moodOf = e => ['golpe', 'peligro', 'emboscada', 'derrota', 'cartas'].includes(e) ? 'susto' : ['rapido', 'combo', 'grande', 'remate', 'jefeKO', 'victoria', 'hola'].includes(e) ? 'guino' : 'normal';
 
-function speak(text) {
-  if (muted) return;
-  const plain = text.replace(/[~★♥]/g, '');
-  if (window.Native?.say) window.Native.say(plain);
-  else if (window.speechSynthesis) {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(plain); u.lang = 'es-ES'; u.pitch = 1.5; u.rate = 1.15; speechSynthesis.speak(u);
-  }
+const audio = () => (ctx ||= new (window.AudioContext || window.webkitAudioContext)());
+globalThis.addEventListener?.('pointerdown', () => ctx?.state === 'suspended' && ctx.resume(), true);
+const load = file => (buffers[file] ||= fetch(`voz/${file}.mp3`).then(r => r.arrayBuffer()).then(b => audio().decodeAudioData(b)));
+
+export function hush() {
+  if (!now) return;
+  try { now.source?.stop(); } catch {}
+  now = null; clearTimeout(timer); clearInterval(mouth);
+  document.getElementById('ann')?.classList.remove('talk');
 }
-export function hush() { window.Native?.hush ? window.Native.hush() : window.speechSynthesis?.cancel(); }
 export function setVoice(off) { muted = off; if (off) hush(); }
+globalThis.document?.addEventListener('visibilitychange', () => document.hidden && hush());
 
 export function show(event = 'hola') {
   const box = document.getElementById('ann');
   box.querySelector('i').style.backgroundImage = `url(${face(moodOf(event), false)})`;
   return box;
 }
-// Comenta un momento de la partida. Lo corriente no se pisa ni se repite sin parar.
-export function say(event) {
-  const now = performance.now();
-  if (!URGENT.has(event) && now < quietUntil) return;
-  const pool = LINES[event].filter(l => l !== last), text = (last = pool[Math.floor(Math.random() * pool.length)] || LINES[event][0]);
-  quietUntil = now + 4500;
-  const box = show(event), bubble = box.querySelector('p'), img = box.querySelector('i');
-  bubble.textContent = text; box.classList.add('talk');
-  clearTimeout(timer); clearInterval(mouth);
-  let open = false, beats = Math.min(16, Math.round(text.length / 3));
+
+// Comenta un momento de la partida: voz y subtítulo, sin pisar algo igual o más importante.
+export async function say(event) {
+  const rank = RANK[event], t = performance.now();
+  if (now && now.rank >= rank) return;
+  if (rank === 1 && (t < barkAfter || Math.random() > (ODDS[event] ?? 1))) return;
+  if (rank === 2 && Math.random() > (ODDS[event] ?? 1)) return;
+  hush();
+  const pool = CLIPS[event].filter(c => c[0] !== last[event]);
+  const [file, text] = pool[Math.floor(Math.random() * pool.length)] || CLIPS[event][0];
+  last[event] = file;
+  const mine = (now = { rank, source: null });
+  let seconds = 1.5;
+  if (!muted) try {
+    const buffer = await load(file);
+    if (now !== mine) return; // mientras cargaba llegó algo más importante
+    const source = audio().createBufferSource(), rate = rank === 1 ? 1.08 : 1; // los gritos, un pelín más vivos
+    source.buffer = buffer; source.playbackRate.value = rate; source.connect(audio().destination);
+    if (audio().state === 'suspended') audio().resume();
+    source.start(); mine.source = source; seconds = buffer.duration / rate;
+  } catch { /* sin audio queda el subtítulo */ }
+  barkAfter = performance.now() + seconds * 1000 + 3000;
+  const box = show(event), img = box.querySelector('i');
+  box.querySelector('p').textContent = text; box.classList.add('talk');
+  let open = false, beats = Math.floor(seconds / .13);
   mouth = setInterval(() => { open = beats-- > 0 && !open; img.style.backgroundImage = `url(${face(moodOf(event), open)})`; if (beats < 0) clearInterval(mouth); }, 130);
-  timer = setTimeout(() => box.classList.remove('talk'), 1600 + text.length * 35);
-  speak(text);
+  timer = setTimeout(() => { box.classList.remove('talk'); if (now === mine) now = null; }, seconds * 1000 + 500);
 }
